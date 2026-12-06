@@ -1,3 +1,5 @@
+@import "@fontsource-variable/bricolage-grotesque/wght.css";
+
 *,
 *::before,
 *::after {
@@ -19,11 +21,13 @@
   --color-muted: #555;
   --color-light: #fff;
 
-  --font: sans-serif;
-  --font-size-h1: clamp(2rem, 4vw, 3.6rem);
-  --font-size-h2: clamp(2rem, 3vw, 3rem);
-  --font-size-h3: clamp(2rem, 2.5vw, 2.8rem);
+  --font: "Bricolage Grotesque Variable", system-ui, sans-serif;
+  --font-size-h1: clamp(2.5rem, 6vw, 4.5rem);
+  --font-size-h2: clamp(1.75rem, 3vw, 2.5rem);
+  --font-size-h3: clamp(1.5rem, 2.5vw, 2rem);
+  --font-size-label: 0.875rem;
   --min-font-size: 1rem;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
   --border: 0.15rem solid var(--color-ink);
   --shadow: 0.2rem 0.2rem 0 var(--color-ink);
 }
@@ -46,8 +50,11 @@ canvas {
 h1,
 h2,
 h3 {
-  font-weight: 800;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
   color: var(--color-light);
+  text-wrap: balance;
 }
 
 a {
@@ -81,10 +88,8 @@ a {
   border: var(--border);
   box-shadow: var(--shadow);
   padding: 0.5rem 1rem;
-  font-size: 0.75rem;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-size: var(--font-size-label);
+  font-weight: 500;
   transform: translateY(-200%);
 
   &:focus {
@@ -111,15 +116,20 @@ a {
   color: var(--color-light);
 
   width: max-content;
-  font-weight: 800;
-  text-transform: uppercase;
-  padding: 1rem;
-  letter-spacing: 2px;
-  transition: transform 0.1s, box-shadow 0.1s;
+  font-family: var(--font);
+  font-size: 1rem;
+  font-weight: 600;
+  padding: 0.75rem 1.25rem;
+  transition: transform 0.12s var(--ease), box-shadow 0.12s var(--ease);
 
   &:hover {
     transform: translate(-0.125rem, -0.125rem);
     box-shadow: 0.3125rem 0.3125rem 0 var(--color-ink);
+  }
+
+  &:active {
+    transform: translate(0.125rem, 0.125rem);
+    box-shadow: 0 0 0 var(--color-ink);
   }
 }
 
@@ -133,22 +143,11 @@ a {
 @keyframes fade-up {
   from {
     opacity: 0;
-    transform: translateY(2rem);
+    transform: translateY(0.75rem);
   }
   to {
     opacity: 1;
     transform: translateY(0);
-  }
-}
-
-@keyframes fade-in-right {
-  from {
-    opacity: 0;
-    transform: translateX(2rem);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
   }
 }
 

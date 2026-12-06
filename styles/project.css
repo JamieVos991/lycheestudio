@@ -8,17 +8,15 @@
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  font-size: 0.625rem;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-size: 0.75rem;
+  font-weight: 600;
   text-decoration: none;
   color: var(--color-ink);
   background: #fff;
   border: var(--border);
   box-shadow: var(--shadow);
   padding: 0.375rem 0.875rem;
-  transition: transform 0.1s, box-shadow 0.1s;
+  transition: transform 0.12s var(--ease), box-shadow 0.12s var(--ease);
 
   &:hover {
     transform: translate(-0.125rem, -0.125rem);
@@ -36,9 +34,9 @@ footer {
   box-shadow: var(--shadow);
   padding: 0.375rem 0.875rem;
   color: var(--color-ink);
-  font-size: 0.625rem;
-  font-weight: 800;
-  letter-spacing: 0.0625rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
   pointer-events: none;
 }
 
@@ -58,20 +56,19 @@ footer {
   }
 }
 
+/* lichtere tint van het merkrood: leesbaar op de inkt-achtergrond */
 .project-tag {
-  font-size: 0.7rem;
-  font-weight: 800;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--color-primary);
+  font-size: var(--font-size-label);
+  font-weight: 500;
+  color: #f2687a;
 }
 
 .project-hero h1 {
   font-size: clamp(3.5rem, 10vw, 8rem);
-  font-weight: 800;
+  font-weight: 600;
   color: var(--color-light);
-  letter-spacing: -0.04em;
-  line-height: 0.9;
+  letter-spacing: -0.03em;
+  line-height: 0.95;
 }
 
 .project-lead {
@@ -100,16 +97,14 @@ footer {
 }
 
 .project-stats dt {
-  font-size: 0.65rem;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
+  font-size: var(--font-size-label);
+  font-weight: 500;
   color: var(--color-muted);
 }
 
 .project-stats dd {
-  font-size: 1.4rem;
-  font-weight: 800;
+  font-size: 1.5rem;
+  font-weight: 600;
   color: var(--color-ink);
 
   a {
@@ -137,10 +132,8 @@ footer {
   }
 
   h2 {
-    font-size: clamp(1.6rem, 3vw, 2.2rem);
-    font-weight: 800;
+    font-size: clamp(1.75rem, 3vw, 2.25rem);
     color: var(--color-ink);
-    letter-spacing: -0.03em;
     margin-top: 2rem;
 
     &:first-child {
