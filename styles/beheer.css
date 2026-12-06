@@ -120,11 +120,15 @@
     }
   }
 
+  /* neemt alleen ruimte in als er een melding is */
   output {
-    min-height: 1lh;
     font-size: var(--text-sm);
     font-weight: 500;
     color: var(--color-error);
+
+    &:empty {
+      display: none;
+    }
   }
 }
 
