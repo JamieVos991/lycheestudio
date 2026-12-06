@@ -337,7 +337,6 @@ contactForm.addEventListener('submit', async (e) => {
   } finally {
     btn.disabled = false;
     btn.textContent = 'Verstuur';
-    plausible('Contact Form Submit')
   }
 });
 

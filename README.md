@@ -14,7 +14,7 @@ Portfolio en zakelijke website voor Lychees.studio een webdesignstudio gespecial
 | 3D animatie | Three.js 0.160 |
 | Styling | Vanilla CSS (CSS Nesting, custom properties) |
 | Deployment | Netlify (auto deploy via GitHub) |
-| Analytics | Plausible (privacy afirst, geen cookies) |
+| Analytics | Cloudflare Web Analytics (privacy first, geen cookies) |
 | Formulieren | Cloudflare Worker + Resend (zie `worker/`) |
 
 Geen frameworks, geen onnodige dependencies. Alles is handgeschreven HTML, CSS en JavaScript.

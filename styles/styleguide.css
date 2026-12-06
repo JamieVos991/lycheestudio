@@ -151,3 +151,16 @@ a {
     transform: translateX(0);
   }
 }
+
+/* KvK-nummer in de footer: eigen regel op smalle schermen, erachter vanaf 600px */
+.kvk {
+  display: block;
+
+  @media (min-width: 600px) {
+    display: inline;
+
+    &::before {
+      content: " · ";
+    }
+  }
+}

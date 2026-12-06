@@ -1,0 +1,12 @@
+{
+  "name": "lychees-facturen",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "wrangler dev --test-scheduled",
+    "deploy": "wrangler deploy"
+  },
+  "dependencies": {
+    "pdf-lib": "1.17.1"
+  }
+}
