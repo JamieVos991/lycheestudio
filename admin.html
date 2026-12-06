@@ -27,6 +27,7 @@
       <main class="app-inhoud">
         <p class="app-waarschuwing" data-ontbrekend hidden></p>
         <p class="app-melding" data-fout role="alert" hidden></p>
+        <p class="app-melding app-melding-ok" data-ok role="status" hidden></p>
 
         <section id="agenda" class="app-tab" aria-labelledby="agenda-kop">
           <div class="app-kop">
@@ -43,7 +44,7 @@
         <section id="facturen" class="app-tab" aria-labelledby="facturen-kop" hidden>
           <div class="app-kop">
             <h1 id="facturen-kop">Facturen</h1>
-            <p class="app-sub">Gaan elke 1e van de maand automatisch de deur uit</p>
+            <p class="app-sub">Gaan automatisch de deur uit, per klant op de dag die je kiest</p>
           </div>
           <div data-facturen></div>
         </section>
@@ -104,6 +105,7 @@
         <div class="formulier-knoppen">
           <button type="submit" class="knop">Opslaan</button>
           <button type="button" class="knop knop-stil" data-sluit>Annuleren</button>
+          <button type="button" class="knop-tekst" data-nu hidden>Factuur nu versturen</button>
           <button type="button" class="knop-tekst" data-verwijder hidden>Verwijderen</button>
         </div>
       </form>

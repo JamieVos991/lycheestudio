@@ -3,11 +3,12 @@
 //   POST /admin/klant            klant toevoegen of wijzigen
 //   POST /admin/klant/verwijder  klant verwijderen, alleen zonder facturen
 //   POST /admin/factuur/betaald  factuur als (on)betaald markeren
+//   POST /admin/factuur/nu       de factuur van deze maand meteen versturen
 //   POST /admin/kosten           vaste kosten toevoegen of wijzigen
 //   POST /admin/kosten/verwijder vaste kosten verwijderen
 import { Afwijzing } from "./afwijzing.js";
 import { sessie } from "./admin.js";
-import { klantUitRij, ontbrekend, factuurdagIn } from "./facturen.js";
+import { klantUitRij, ontbrekend, factuurdagIn, factureer } from "./facturen.js";
 import { vandaag, plusDagen, opDag } from "./tijd.js";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -62,6 +63,8 @@ function afschrijvingen(kost, van, tot) {
 
 // de eerstvolgende factuurdatum van een klant die nog niet verstuurd is
 function volgendeFactuur(klant, nu, verstuurd) {
+	// de cron draait om 08:00 UTC; is dat vandaag al geweest, dan is de eerstvolgende run morgen
+	const run = new Date().getUTCHours() < 8 ? nu : plusDagen(nu, 1);
 	const start = klant.vanaf > nu ? klant.vanaf : nu;
 	const [jaar, maand] = start.split("-").map(Number);
 	for (let i = 0; i < 14; i++) {
@@ -69,7 +72,7 @@ function volgendeFactuur(klant, nu, verstuurd) {
 		const j = jaar + Math.floor((maand - 1 + i) / 12);
 		const datum = factuurdagIn(klant, `${j}-${String(m).padStart(2, "0")}-01`);
 		if (datum < klant.vanaf || verstuurd.has(`${klant.id}|${datum.slice(0, 7)}`)) continue;
-		return datum < nu ? nu : datum; // deze maand nog niet gelukt: de volgende run
+		return datum < run ? run : datum; // al aan de beurt maar nog niet verstuurd: de volgende run
 	}
 	return null;
 }
@@ -194,6 +197,25 @@ async function markeerBetaald(request, env) {
 	if (!meta.changes) throw new Afwijzing(404, "Factuur niet gevonden");
 }
 
+// de factuur van deze maand meteen versturen, zonder op de geplande dag te wachten
+async function verstuurNu(request, env) {
+	await sessie(request, env);
+	const { id } = await request.json().catch(() => ({}));
+	const missend = ontbrekend(env);
+	if (missend.length) throw new Afwijzing(409, `Vul eerst de bedrijfsgegevens in: ${missend.join(", ")}`);
+	const rij = await env.DB.prepare("SELECT * FROM klanten WHERE id = ?1").bind(String(id)).first();
+	if (!rij) throw new Afwijzing(404, "Klant niet gevonden");
+	let nummer;
+	try {
+		nummer = await factureer(env, klantUitRij(rij), vandaag());
+	} catch (fout) {
+		console.error("nu versturen mislukt", fout);
+		throw new Afwijzing(502, "Versturen mislukt, probeer het later opnieuw");
+	}
+	if (!nummer) throw new Afwijzing(409, "De factuur van deze maand is al verstuurd");
+	return { nummer };
+}
+
 async function bewaarKosten(request, env) {
 	await sessie(request, env);
 	const invoer = await request.json().catch(() => ({}));
@@ -229,6 +251,7 @@ export const BEHEER_ROUTES = {
 	"POST /admin/klant": bewaarKlant,
 	"POST /admin/klant/verwijder": verwijderKlant,
 	"POST /admin/factuur/betaald": markeerBetaald,
+	"POST /admin/factuur/nu": verstuurNu,
 	"POST /admin/kosten": bewaarKosten,
 	"POST /admin/kosten/verwijder": verwijderKosten,
 };

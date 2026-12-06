@@ -241,6 +241,7 @@ export async function start(pagina, api) {
 			bezig(verwijder, () => api(verwijderPad, { id: form.sleutel.value }));
 		});
 		form.querySelector("[data-sluit]").addEventListener("click", () => dialoog.close());
+		open.bezig = bezig;
 		return open;
 	}
 
@@ -318,6 +319,21 @@ export async function start(pagina, api) {
 		};
 	});
 
+	// de factuur van deze maand meteen versturen, met de opgeslagen gegevens van de klant
+	const nuKnop = document.querySelector("#klant-venster [data-nu]");
+	const gelukt = $("[data-ok]");
+	nuKnop.addEventListener("click", () => {
+		const k = gegevens.klanten.find((k) => k.id === nuKnop.form.sleutel.value);
+		const maand = new Intl.DateTimeFormat("nl-NL", { month: "long", timeZone: "UTC" }).format(alsDatum(gegevens.vandaag));
+		const vraag = `De factuur van ${maand} (${geld(k.totaal)}) nu naar ${k.email} versturen? Niet-opgeslagen wijzigingen gaan niet mee.`;
+		if (!confirm(vraag)) return;
+		openKlant.bezig(nuKnop, async () => {
+			const { nummer } = await api("/admin/factuur/nu", { id: k.id });
+			gelukt.textContent = `Factuur ${nummer} is verstuurd naar ${k.email}.`;
+			gelukt.hidden = false;
+		});
+	});
+
 	// standaard de 1e van volgende maand
 	const eersteVanVolgendeMaand = () => {
 		const [j, m] = gegevens.vandaag.split("-").map(Number);
@@ -345,6 +361,7 @@ export async function start(pagina, api) {
 		if (!knop) return;
 		if (knop.dataset.nieuw === "klant")
 			openKlant((form) => {
+				nuKnop.hidden = true;
 				form.vanaf.value = eersteVanVolgendeMaand();
 				regelLijst.replaceChildren();
 				regelErbij();
@@ -369,6 +386,9 @@ export async function start(pagina, api) {
 				regelLijst.replaceChildren();
 				for (const r of k.regels) regelErbij(r.omschrijving, bedragTekst(r.bedrag));
 				form.actief.checked = k.actief;
+				// alleen zolang de factuur van deze maand nog niet de deur uit is
+				const maand = gegevens.vandaag.slice(0, 7);
+				nuKnop.hidden = gegevens.facturen.some((f) => f.klant_id === k.id && f.maand === maand);
 			});
 		}
 		if (knop.dataset.wijzigKosten) {

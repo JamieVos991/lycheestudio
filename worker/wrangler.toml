@@ -2,7 +2,14 @@
 # Live zetten: zie worker/README.md.
 name = "lychees-mail"
 main = "src/index.js"
+
 compatibility_date = "2026-10-01"
+
+# lettertypes voor de factuur-PDF
+[[rules]]
+type = "Data"
+globs = ["**/*.woff"]
+fallthrough = true
 
 [vars]
 AFZENDER = "hallo@lychees.studio" # eigen domein, geverifieerd in Resend
@@ -12,7 +19,12 @@ AFZENDER_FACTUREN = "hallo@lychees.studio"
 BETAALTERMIJN = "14" # dagen
 
 # bedrijfsgegevens op de factuur; zolang er "VUL IN" staat, worden er geen facturen verstuurd
-BEDRIJF_NAAM = "Lychees Studio"
+BEDRIJF_NAAM = "Lychees.studio"
+BEDRIJF_TAGLINE = "Webdesign & development"
+BEDRIJF_EIGENAAR = "Jamie Vos"
+BEDRIJF_TELEFOON = "+31 6 13 896402"
+BEDRIJF_WEBSITE = "www.lychees.studio"
+BEDRIJF_TNV = "J. Vos" # tenaamstelling van de rekening
 BEDRIJF_ADRES = "Tolkerwerf 10\n1742 HC Schagen" # adresregels gescheiden door \n, bijv. "Straat 1\n1234 AB Plaats"
 BEDRIJF_EMAIL = "hallo@lychees.studio"
 BEDRIJF_KVK = "42055333"

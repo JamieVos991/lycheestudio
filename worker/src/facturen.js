@@ -3,6 +3,7 @@
 // facturen worden overgeslagen, dus een mislukte dag wordt de volgende dag vanzelf opnieuw
 // geprobeerd, zonder dubbele facturen of gaten in de nummering.
 import { maakPdf } from "./pdf.js";
+import { LETTERS } from "./fonts.js";
 import { vandaag, plusDagen, opDag, datumLang, maandNaam, geld } from "./tijd.js";
 
 export function bedrijf(env) {
@@ -13,6 +14,11 @@ export function bedrijf(env) {
 		kvk: env.BEDRIJF_KVK,
 		btw: env.BEDRIJF_BTW,
 		iban: env.BEDRIJF_IBAN,
+		tnv: env.BEDRIJF_TNV || env.BEDRIJF_NAAM,
+		eigenaar: env.BEDRIJF_EIGENAAR,
+		telefoon: env.BEDRIJF_TELEFOON,
+		tagline: env.BEDRIJF_TAGLINE,
+		website: env.BEDRIJF_WEBSITE,
 	};
 }
 
@@ -87,7 +93,7 @@ async function stuurMail(env, mail, sleutel) {
 	if (!res.ok) throw new Error(`Resend ${res.status}: ${await res.text()}`);
 }
 
-async function factureer(env, klant, datum) {
+export async function factureer(env, klant, datum) {
 	const maand = datum.slice(0, 7);
 	const bestaand = await env.DB.prepare("SELECT nummer, verstuurd_op FROM facturen WHERE klant_id = ?1 AND maand = ?2")
 		.bind(klant.id, maand)
@@ -106,7 +112,7 @@ async function factureer(env, klant, datum) {
 	}
 
 	const gegevens = bedrijf(env);
-	const pdf = await maakPdf(factuur, gegevens);
+	const pdf = await maakPdf(factuur, gegevens, LETTERS);
 	await stuurMail(
 		env,
 		{
@@ -119,7 +125,7 @@ async function factureer(env, klant, datum) {
 				`Beste ${klant.contactpersoon || klant.naam},`,
 				"",
 				`In de bijlage vind je factuur ${nummer} voor ${factuur.periode}, totaal ${geld(factuur.totaal)}.`,
-				`Graag betalen vóór ${datumLang(factuur.vervaldatumTekst)} op ${gegevens.iban} t.n.v. ${gegevens.naam}, onder vermelding van het factuurnummer.`,
+				`Graag betalen vóór ${datumLang(factuur.vervaldatumTekst)} op ${gegevens.iban} t.n.v. ${gegevens.tnv}, onder vermelding van het factuurnummer.`,
 				"",
 				"Vragen? Beantwoord deze mail.",
 				"",
