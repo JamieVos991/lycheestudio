@@ -1,0 +1,14 @@
+[
+ {
+  "mode": "redesign",
+  "depth": "full",
+  "scope": "app",
+  "shape": "app screen",
+  "theme": "brand",
+  "hero": "split",
+  "signature": "red logo panel beside a cream form that presses like the site buttons",
+  "waived": [],
+  "prompt": "sign-in screen for the lychees.studio admin",
+  "date": "2026-12-06"
+ }
+]

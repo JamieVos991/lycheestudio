@@ -4,40 +4,48 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Inloggen | Lychees.studio</title>
+    <meta name="description" content="Inloggen op de beheeromgeving van lychees.studio." />
     <meta name="robots" content="noindex, nofollow" />
     <link rel="icon" href="images/logo.avif" type="image/avif" />
-    <link rel="stylesheet" href="styles/styleguide.css" />
     <link rel="stylesheet" href="styles/beheer.css" />
   </head>
   <body>
-    <main class="beheer-kaart">
-      <span class="beheer-merk">LYCHEES.STUDIO</span>
-      <h1>Inloggen</h1>
-      <form id="login-form" novalidate>
-        <p>
-          <label for="login-gebruiker">Gebruikersnaam</label>
-          <input
-            type="email"
-            id="login-gebruiker"
-            name="gebruiker"
-            autocomplete="username"
-            required
-          />
-        </p>
-        <p>
-          <label for="login-wachtwoord">Wachtwoord</label>
-          <input
-            type="password"
-            id="login-wachtwoord"
-            name="wachtwoord"
-            autocomplete="current-password"
-            required
-          />
-        </p>
-        <output role="alert"></output>
-        <button type="submit" class="btn">Inloggen</button>
-      </form>
-    </main>
+    <div class="beheer">
+      <div class="beheer-schil">
+        <img src="images/logo.avif" alt="Lychees.studio" width="416" height="416" />
+      </div>
+      <div class="beheer-vlees">
+        <main class="beheer-kaart">
+          <h1>Inloggen</h1>
+          <form id="login-form" novalidate>
+            <p>
+              <label for="login-gebruiker">Gebruikersnaam</label>
+              <input
+                type="email"
+                id="login-gebruiker"
+                name="gebruiker"
+                autocomplete="username"
+                aria-describedby="login-melding"
+                required
+              />
+            </p>
+            <p>
+              <label for="login-wachtwoord">Wachtwoord</label>
+              <input
+                type="password"
+                id="login-wachtwoord"
+                name="wachtwoord"
+                autocomplete="current-password"
+                aria-describedby="login-melding"
+                required
+              />
+            </p>
+            <output id="login-melding" role="alert"></output>
+            <button type="submit" class="knop">Inloggen</button>
+          </form>
+        </main>
+      </div>
+    </div>
     <script type="module" src="beheer.js"></script>
   </body>
 </html>

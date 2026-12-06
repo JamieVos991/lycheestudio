@@ -1,91 +1,196 @@
-/* Login- en beheerpagina: één kaart op de lichte achtergrond, in de stijl van de site */
+/* Hallmark · shape: app screen · genre: editorial · theme: brand · redesign: full
+ * paper: oklch(95.4% 0.014 39) · accent: oklch(54.7% 0.195 19) · display: Bricolage Grotesque · body: Bricolage Grotesque
+ * nav: none, a sign-in screen · signature: the shell and the flesh, the red logo panel beside a cream form that presses like the site's buttons · states: default, hover, focus, active, disabled, loading, error
+ * axes: light/grotesk-sans/chromatic-red · posture: split · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H5 E4 S4 R5 V3 · weakest: V, a split sign-in is the category's familiar form; kept it and made the left half the real logo in the real red, not a stock picture */
+@import "@fontsource-variable/bricolage-grotesque/wght.css";
+@import url("./beheer/tokens.css");
+@import url("./beheer/base.css");
 
-[hidden] {
-  display: none !important;
-}
+/* Login- en beheerpagina. Links de schil (het rode logo), rechts het vruchtvlees (het formulier) */
 
-body {
+.beheer {
   min-height: 100dvh;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+
+  @media (min-width: 60rem) {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    grid-template-rows: 1fr;
+  }
+}
+
+.beheer-schil {
+  background: var(--color-accent);
+  display: grid;
   place-items: center;
-  padding: 2rem 1rem;
-  color: var(--color-ink);
+  padding: var(--space-xl) var(--gutter);
+  border-bottom: var(--border-ink);
+
+  @media (min-width: 60rem) {
+    border-bottom: 0;
+    border-right: var(--border-ink);
+  }
+
+  img {
+    width: min(100%, 9rem);
+
+    @media (min-width: 60rem) {
+      width: min(80%, 26rem);
+    }
+  }
+}
+
+.beheer-vlees {
+  display: grid;
+  justify-items: center;
+  align-items: start;
+  padding: var(--space-xl) var(--gutter);
+
+  @media (min-width: 60rem) {
+    align-items: center;
+    padding-block: var(--space-2xl);
+  }
 }
 
 .beheer-kaart {
   width: min(100%, 26rem);
-  background: #fff;
-  border: var(--border);
-  box-shadow: 0.375rem 0.375rem 0 var(--color-ink);
-  padding: 2rem;
   display: flex;
   flex-direction: column;
-  gap: 1.5rem;
+  gap: var(--space-lg);
 
   h1 {
-    font-size: 2rem;
-    color: var(--color-ink);
-  }
-
-  p {
-    line-height: 1.6;
-    color: var(--color-muted);
+    font-size: var(--text-3xl);
   }
 }
 
-.beheer-merk {
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  color: var(--color-ink);
+.beheer-tekst {
+  color: var(--color-ink-2);
 }
+
+/* Formulier */
 
 #login-form {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: var(--space-md);
+
+  p {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2xs);
+  }
 
   label {
-    display: block;
-    font-size: var(--font-size-label);
+    font-size: var(--text-sm);
     font-weight: 500;
-    color: var(--color-muted);
-    margin-bottom: 0.25rem;
+    color: var(--color-ink-2);
   }
 
   input {
-    width: 100%;
-    background: transparent;
-    border: none;
-    border-bottom: 0.0625rem solid rgba(0, 0, 0, 0.2);
-    padding: 0.6rem 0;
-    font-family: var(--font);
-    font-size: 1rem;
+    min-height: 48px;
+    padding: 0 var(--space-sm);
+    background: var(--color-paper);
     color: var(--color-ink);
-    transition: border-color 0.15s var(--ease);
+    border: 1px solid var(--color-muted);
+    border-radius: var(--radius-card);
+    outline: 2px solid transparent;
+    outline-offset: -3px;
+    transition: background-color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out);
 
-    &:focus {
-      border-bottom-color: var(--color-ink);
+    @media (hover: hover) {
+      &:hover {
+        background: var(--color-paper-2);
+      }
+    }
+
+    &:focus-visible {
+      outline-color: var(--color-focus);
+      border-color: var(--color-ink);
+    }
+
+    &[aria-invalid="true"] {
+      border-color: var(--color-error);
+    }
+
+    &:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
     }
   }
 
   output {
-    min-height: 1.5rem;
+    min-height: 1lh;
+    font-size: var(--text-sm);
     font-weight: 500;
-    color: var(--color-primary);
+    color: var(--color-error);
+  }
+}
+
+/* De knop drukt in zoals op de rest van de site: de harde schaduw verdwijnt onder de knop */
+
+.knop {
+  min-height: 48px;
+  padding: 0 var(--space-lg);
+  background: var(--color-accent);
+  color: var(--color-accent-ink);
+  border: var(--border-ink);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-hard-s);
+  font: 600 var(--text-md) / 1 var(--font-body);
+  cursor: pointer;
+  transition: background-color var(--dur-micro) var(--ease-out), transform var(--dur-micro) var(--ease-out);
+
+  @media (hover: hover) {
+    &:hover {
+      background: var(--color-accent-2);
+    }
   }
 
-  .btn {
-    width: 100%;
+  &:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 3px;
+  }
 
-    &:disabled {
-      opacity: 0.6;
-      cursor: wait;
+  &:active {
+    transform: translate(3px, 3px);
+    box-shadow: none;
+  }
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+    transform: none;
+  }
+
+  &[aria-busy="true"] {
+    cursor: progress;
+  }
+}
+
+.knop-stil {
+  background: var(--color-paper);
+  color: var(--color-ink);
+
+  @media (hover: hover) {
+    &:hover {
+      background: var(--color-paper-2);
     }
   }
 }
 
-.btn-stil {
-  background: #fff;
-  color: var(--color-ink);
+#login-form .knop {
+  width: 100%;
+  margin-top: var(--space-xs);
+}
+
+#admin .knop {
+  align-self: start;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .knop:active {
+    transform: none;
+  }
 }

@@ -4,19 +4,25 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Beheer | Lychees.studio</title>
+    <meta name="description" content="De beheeromgeving van lychees.studio." />
     <meta name="robots" content="noindex, nofollow" />
     <link rel="icon" href="images/logo.avif" type="image/avif" />
-    <link rel="stylesheet" href="styles/styleguide.css" />
     <link rel="stylesheet" href="styles/beheer.css" />
   </head>
   <body>
-    <!-- verborgen tot de Worker de sessie heeft goedgekeurd -->
-    <main id="admin" class="beheer-kaart" hidden>
-      <span class="beheer-merk">LYCHEES.STUDIO</span>
-      <h1>Beheer</h1>
-      <p>Ingelogd als <strong data-gebruiker></strong></p>
-      <button type="button" class="btn btn-stil" data-uitloggen>Uitloggen</button>
-    </main>
+    <div class="beheer">
+      <div class="beheer-schil">
+        <img src="images/logo.avif" alt="Lychees.studio" width="416" height="416" />
+      </div>
+      <div class="beheer-vlees">
+        <!-- verborgen tot de Worker de sessie heeft goedgekeurd -->
+        <main id="admin" class="beheer-kaart" hidden>
+          <h1>Beheer</h1>
+          <p class="beheer-tekst">Ingelogd als <strong data-gebruiker></strong></p>
+          <button type="button" class="knop knop-stil" data-uitloggen>Uitloggen</button>
+        </main>
+      </div>
+    </div>
     <script type="module" src="beheer.js"></script>
   </body>
 </html>

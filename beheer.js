@@ -38,7 +38,10 @@ async function loginPagina(form) {
 	form.addEventListener("submit", async (e) => {
 		e.preventDefault();
 		melding.textContent = "";
+		for (const veld of [form.gebruiker, form.wachtwoord]) veld.removeAttribute("aria-invalid");
 		knop.disabled = true;
+		knop.setAttribute("aria-busy", "true");
+		knop.textContent = "Bezig met inloggen";
 		try {
 			const { token } = await vraag("/login", {
 				method: "POST",
@@ -49,9 +52,12 @@ async function loginPagina(form) {
 			location.replace("/admin.html");
 		} catch (fout) {
 			melding.textContent = fout.message;
+			for (const veld of [form.gebruiker, form.wachtwoord]) veld.setAttribute("aria-invalid", "true");
 			form.wachtwoord.select();
 		} finally {
 			knop.disabled = false;
+			knop.removeAttribute("aria-busy");
+			knop.textContent = "Inloggen";
 		}
 	});
 }
