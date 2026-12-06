@@ -167,7 +167,7 @@ export async function maakPdf(factuur, bedrijf, letters) {
 		y -= 12 * PX + 10.5 * 1.45 - 3;
 	}
 	const vak = 13 * 1.45 + 24 * PX;
-	y -= vak - 10.5 - 6 * PX;
+	y -= vak - 10.5 - 6 * PX + 10; // wat lucht tussen de btw-regel en het zwarte vak
 	p.drawRectangle({ x: tLinks, y, width: RECHTS - tLinks, height: vak, color: INKT });
 	tekst("Totaal te betalen", tLinks + 14 * PX, y + 12 * PX + 3, { font: f.bold, grootte: 13, kleur: WIT });
 	tekst(geld(factuur.totaal), RECHTS - 14 * PX, y + 12 * PX + 3, { font: f.bold, grootte: 13, kleur: WIT, rechts: true });
