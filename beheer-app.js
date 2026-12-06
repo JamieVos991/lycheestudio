@@ -117,14 +117,14 @@ export async function start(pagina, api) {
 			return;
 		}
 		doos.innerHTML = `<div class="tabel-schuif"><table class="tabel">
-			<thead><tr><th scope="col">Nummer</th><th scope="col">Klant</th><th scope="col">Maand</th><th scope="col" class="getal">Totaal</th><th scope="col">Vervalt</th><th scope="col">Betaald</th><th scope="col"><span class="verborgen">Acties</span></th></tr></thead>
+			<thead><tr><th scope="col">Nummer</th><th scope="col">Klant</th><th scope="col">Waarvoor</th><th scope="col" class="getal">Totaal</th><th scope="col">Vervalt</th><th scope="col">Betaald</th><th scope="col"><span class="verborgen">Acties</span></th></tr></thead>
 			<tbody>${gegevens.facturen
 				.map((f) => {
 					const teLaat = !f.betaald_op && f.vervaldatum < gegevens.vandaag;
 					return `<tr${teLaat ? " data-te-laat" : ""}>
 						<td>${ontsnap(f.nummer)}</td>
 						<td>${ontsnap(f.klant_naam)}</td>
-						<td>${maandNaam(f.maand)}</td>
+						<td>${f.maand ? maandNaam(f.maand) : ontsnap(f.omschrijving)}</td>
 						<td class="getal">${geld(f.totaal)}</td>
 						<td>${datumMetJaar(f.vervaldatum)}${teLaat ? ' <span class="label-fout">te laat</span>' : ""}</td>
 						<td><label class="vink"><input type="checkbox" aria-label="Factuur ${ontsnap(f.nummer)} betaald" data-betaald="${ontsnap(f.nummer)}"${f.betaald_op ? " checked" : ""} />
@@ -248,7 +248,7 @@ export async function start(pagina, api) {
 			vul?.(form);
 			verwijder.hidden = !form.sleutel.value;
 			dialoog.showModal();
-			form.querySelector("input:not([type=hidden])").focus();
+			form.querySelector("input:not([type=hidden]), select").focus();
 		}
 
 		async function bezig(knop, actie) {
@@ -276,7 +276,7 @@ export async function start(pagina, api) {
 				melding.textContent = fout.message;
 				return;
 			}
-			bezig(opslaan, () => api(pad, invoer));
+			bezig(opslaan, () => (typeof pad === "function" ? pad(invoer) : api(pad, invoer)));
 		});
 		verwijder.addEventListener("click", () => {
 			if (!confirm("Weet je het zeker? Dit kan niet ongedaan worden.")) return;
@@ -376,6 +376,128 @@ export async function start(pagina, api) {
 		});
 	});
 
+	// ---- losse factuur, bijvoorbeeld de oplevering van een website ----
+	const losForm = document.querySelector('[data-formulier="los"]');
+	const losLijst = losForm.querySelector("[data-los-regels]");
+	const getal = (waarde) => Number(String(waarde).trim().replace(",", "."));
+	const leegOfGetal = (waarde, standaard) => (String(waarde).trim() === "" ? standaard : getal(waarde));
+
+	function nummerLosRegels() {
+		const regels = [...losLijst.children];
+		regels.forEach((li, i) => {
+			for (const [klasse, naam] of [["omschrijving", "Omschrijving"], ["toelichting", "Toelichting"], ["aantal", "Aantal"], ["eenheid", "Eenheid"], ["bedrag", "Tarief zonder btw"]])
+				li.querySelector(`.regel-${klasse}`).setAttribute("aria-label", `${naam} regel ${i + 1}`);
+			li.querySelector("[data-regel-weg]").hidden = regels.length === 1;
+		});
+	}
+	function losRegelErbij() {
+		const li = document.createElement("li");
+		li.className = "regel regel-los";
+		li.innerHTML = `<input class="regel-omschrijving" autocomplete="off" placeholder="Nieuwe website" />
+			<input class="regel-aantal" inputmode="decimal" autocomplete="off" value="1" />
+			<input class="regel-eenheid" autocomplete="off" placeholder="uur" />
+			<span class="regel-euro"><span aria-hidden="true">€</span><input class="regel-bedrag" inputmode="decimal" autocomplete="off" placeholder="48,00" /></span>
+			<button type="button" class="knop-tekst" data-regel-weg>Weg</button>
+			<input class="regel-toelichting" autocomplete="off" placeholder="Toelichting, niet verplicht" />`;
+		losLijst.append(li);
+		nummerLosRegels();
+		return li;
+	}
+	losForm.querySelector("[data-los-regel-erbij]").addEventListener("click", () => losRegelErbij().querySelector("input").focus());
+	losLijst.addEventListener("click", (e) => {
+		if (!e.target.closest("[data-regel-weg]")) return;
+		const li = e.target.closest("li");
+		(li.previousElementSibling ?? li.nextElementSibling)?.querySelector("input").focus();
+		li.remove();
+		nummerLosRegels();
+		toonLosTotaal();
+	});
+
+	// leest de regels; streng bij versturen, soepel voor het lopende totaal
+	function leesLosRegels(streng) {
+		const regels = [];
+		for (const li of losLijst.children) {
+			const [omschrijving, toelichting, aantal, eenheid, tarief] = ["omschrijving", "toelichting", "aantal", "eenheid", "bedrag"].map((k) => li.querySelector(`.regel-${k}`));
+			if (!omschrijving.value.trim() && !tarief.value.trim()) continue;
+			const regel = { omschrijving: omschrijving.value.trim(), toelichting: toelichting.value.trim(), aantal: leegOfGetal(aantal.value, 1), eenheid: eenheid.value.trim(), tarief: getal(tarief.value) };
+			if (streng) {
+				const fout = !regel.omschrijving ? [omschrijving, "Vul bij elke regel een omschrijving in"]
+					: !(regel.aantal > 0) ? [aantal, "Vul een geldig aantal in"]
+					: !tarief.value.trim() || !(regel.tarief >= 0) ? [tarief, "Vul bij elke regel een tarief in"]
+					: null;
+				if (fout) {
+					fout[0].setAttribute("aria-invalid", "true");
+					fout[0].focus();
+					throw new Error(fout[1]);
+				}
+			}
+			regels.push(regel);
+		}
+		if (streng && !regels.length) {
+			losLijst.querySelector("input").focus();
+			throw new Error("Geef minstens één regel");
+		}
+		return regels;
+	}
+
+	function berekenLos() {
+		const brutto = leesLosRegels(false).reduce((som, r) => som + (Number.isFinite(r.aantal * r.tarief) ? Math.round(r.aantal * r.tarief * 100) : 0), 0);
+		const korting = Math.min(Math.max(leegOfGetal(losForm.korting.value, 0) || 0, 0), 100);
+		const kortingCenten = Math.round((brutto * korting) / 100);
+		const subtotaal = brutto - kortingCenten;
+		const btwBedrag = Math.round((subtotaal * Number(losForm.btw.value)) / 100);
+		return { kortingCenten, korting, subtotaal, btwBedrag, totaal: subtotaal + btwBedrag };
+	}
+	function toonLosTotaal() {
+		const t = berekenLos();
+		losForm.querySelector("[data-los-totaal]").innerHTML = [
+			t.kortingCenten ? [`Korting ${t.korting}%`, `− ${geld(t.kortingCenten)}`] : null,
+			["Subtotaal zonder btw", geld(t.subtotaal)],
+			[`Btw ${losForm.btw.value}%`, geld(t.btwBedrag)],
+			["Totaal", geld(t.totaal)],
+		]
+			.filter(Boolean)
+			.map(([l, w]) => `<dt>${l}</dt><dd>${w}</dd>`)
+			.join("");
+	}
+	losForm.addEventListener("input", toonLosTotaal);
+	losForm.klant.addEventListener("change", () => {
+		const k = gegevens.klanten.find((k) => k.id === losForm.klant.value);
+		if (k) losForm.btw.value = String(k.btw);
+		toonLosTotaal();
+	});
+
+	const openLos = venster(
+		"los-venster",
+		async (invoer) => {
+			const { nummer } = await api("/admin/factuur/los", invoer);
+			gelukt.textContent = `Factuur ${nummer} is verstuurd naar ${gegevens.klanten.find((k) => k.id === invoer.klant_id).email}.`;
+			gelukt.hidden = false;
+		},
+		null,
+		(form) => {
+			for (const veld of form.querySelectorAll("[aria-invalid]")) veld.removeAttribute("aria-invalid");
+			const regels = leesLosRegels(true);
+			const korting = leegOfGetal(form.korting.value, 0);
+			if (!(korting >= 0 && korting <= 100)) {
+				form.korting.setAttribute("aria-invalid", "true");
+				form.korting.focus();
+				throw new Error("Kies een korting van 0 tot en met 100 procent");
+			}
+			const k = gegevens.klanten.find((k) => k.id === form.klant.value);
+			if (!confirm(`Factuur van ${geld(berekenLos().totaal)} nu naar ${k.email} versturen?`)) throw new Error("");
+			return {
+				klant_id: k.id,
+				regels,
+				korting,
+				kortingTekst: form.kortingTekst.value,
+				btw: Number(form.btw.value),
+				offerte: form.offerte.value,
+				opmerking: form.opmerking.value,
+			};
+		},
+	);
+
 	// standaard de 1e van volgende maand
 	const eersteVanVolgendeMaand = () => {
 		const [j, m] = gegevens.vandaag.split("-").map(Number);
@@ -408,6 +530,20 @@ export async function start(pagina, api) {
 				regelLijst.replaceChildren();
 				regelErbij();
 			});
+		if (knop.dataset.nieuw === "los") {
+			if (!gegevens.klanten.length) {
+				fout.textContent = "Voeg eerst een klant toe onder Klanten.";
+				fout.hidden = false;
+				return;
+			}
+			openLos((form) => {
+				form.klant.innerHTML = gegevens.klanten.map((k) => `<option value="${ontsnap(k.id)}">${ontsnap(k.naam)}</option>`).join("");
+				form.btw.value = String(gegevens.klanten[0].btw);
+				losLijst.replaceChildren();
+				losRegelErbij();
+				toonLosTotaal();
+			});
+		}
 		if (knop.dataset.nieuw === "kosten")
 			openKosten((form) => {
 				form.dag.value = new Date().getDate();

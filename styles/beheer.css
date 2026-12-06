@@ -788,3 +788,77 @@ input[type="checkbox"] {
     cursor: progress;
   }
 }
+
+/* losse factuur: breder venster, regels met aantal, eenheid en tarief, toelichting eronder */
+.venster-breed {
+  width: min(100% - 2 * var(--gutter), 46rem);
+}
+
+.regels-kop-los,
+.regel-los {
+  grid-template-columns: minmax(0, 1fr) 4.5rem 5.5rem 7.5rem 3.5rem;
+}
+
+.regels-kop-los span:last-child {
+  grid-column: 4;
+}
+
+.regel-los {
+  .regel-toelichting {
+    grid-column: 1 / 5;
+    font-size: var(--text-sm);
+  }
+
+  .regel-aantal {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.regels-lijst:has(.regel-los) {
+  gap: var(--space-md);
+}
+
+.formulier-rij-korting {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+}
+
+.los-totaal {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-2xs) var(--space-md);
+  margin: 0;
+  padding-top: var(--space-sm);
+  border-top: var(--border-ink);
+  font-variant-numeric: tabular-nums;
+
+  dt {
+    color: var(--color-ink-2);
+  }
+
+  dd {
+    margin: 0;
+    text-align: right;
+  }
+
+  dt:last-of-type,
+  dd:last-of-type {
+    font-weight: 600;
+    color: var(--color-ink);
+  }
+}
+
+@media (width < 40rem) {
+  .regels-kop-los {
+    display: none;
+  }
+
+  .regel-los {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr);
+
+    .regel-omschrijving,
+    .regel-toelichting {
+      grid-column: 1 / -1;
+    }
+  }
+}

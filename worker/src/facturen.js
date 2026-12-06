@@ -42,21 +42,21 @@ export const factuurdagIn = (klant, iso) =>
 // is de factuur van deze maand aan de beurt (vandaag, of eerder deze maand en toen mislukt)?
 export const isAanDeBeurt = (klant, iso) => iso >= klant.vanaf && iso >= factuurdagIn(klant, iso);
 
-export function stelOp(klant, nummer, datum, betaaltermijn) {
-	const [jaar, maand] = datum.split("-").map(Number);
-	const regels = klant.regels.map((r) => ({ omschrijving: r.omschrijving, centen: Math.round(r.bedrag * 100) }));
-	const subtotaal = regels.reduce((som, r) => som + r.centen, 0);
-	const btwBedrag = Math.round((subtotaal * klant.btw) / 100);
+// rekent regels om naar een factuur; tarief in centen, korting in procenten over de regels
+function reken(regels, btw, korting = 0) {
+	const metBedrag = regels.map((r) => ({ ...r, centen: Math.round(r.aantal * r.tarief) }));
+	const brutto = metBedrag.reduce((som, r) => som + r.centen, 0);
+	const kortingCenten = Math.round((brutto * korting) / 100);
+	const subtotaal = brutto - kortingCenten;
+	const btwBedrag = Math.round((subtotaal * btw) / 100);
+	return { regels: metBedrag, korting, kortingCenten, subtotaal, btw, btwBedrag, totaal: subtotaal + btwBedrag };
+}
+
+function metData(factuur, datum, betaaltermijn) {
 	const vervaldatum = plusDagen(datum, betaaltermijn);
 	return {
-		nummer,
-		klant,
-		periode: maandNaam(jaar, maand),
-		regels,
-		subtotaal,
-		btw: klant.btw,
-		btwBedrag,
-		totaal: subtotaal + btwBedrag,
+		...factuur,
+		betaaltermijn,
 		datum: new Date(`${datum}T12:00:00Z`),
 		vervaldatum: new Date(`${vervaldatum}T12:00:00Z`),
 		datumTekst: datum,
@@ -64,10 +64,34 @@ export function stelOp(klant, nummer, datum, betaaltermijn) {
 	};
 }
 
-// het volgende nummer van dit jaar, bijv. 2026-0007, in één atomaire stap
+export function stelOp(klant, nummer, datum, betaaltermijn) {
+	const [jaar, maand] = datum.split("-").map(Number);
+	const regels = klant.regels.map((r) => ({ omschrijving: r.omschrijving, aantal: 1, tarief: Math.round(r.bedrag * 100) }));
+	return metData({ nummer, klant, periode: maandNaam(jaar, maand), ...reken(regels, klant.btw) }, datum, betaaltermijn);
+}
+
+// een losse factuur, bijvoorbeeld de oplevering van een website
+export function stelLosOp(klant, nummer, datum, betaaltermijn, invoer) {
+	return metData(
+		{
+			nummer,
+			klant,
+			offerte: invoer.offerte || null,
+			opmerking: invoer.opmerking || "",
+			kortingTekst: invoer.kortingTekst || "",
+			...reken(invoer.regels, invoer.btw, invoer.korting),
+		},
+		datum,
+		betaaltermijn,
+	);
+}
+
+// het volgende nummer van dit jaar, bijv. 2026-0007, in één atomaire stap; loopt de teller
+// achter op de facturen die er al zijn, dan gaat hij verder na de hoogste
 async function volgendNummer(env, jaar) {
+	const hoogste = "(SELECT COALESCE(MAX(CAST(substr(nummer, 6) AS INTEGER)), 0) FROM facturen WHERE nummer LIKE ?1 || '-%')";
 	const { laatste } = await env.DB.prepare(
-		"INSERT INTO teller (jaar, laatste) VALUES (?1, 1) ON CONFLICT (jaar) DO UPDATE SET laatste = laatste + 1 RETURNING laatste",
+		`INSERT INTO teller (jaar, laatste) VALUES (?1, ${hoogste} + 1) ON CONFLICT (jaar) DO UPDATE SET laatste = MAX(laatste, ${hoogste}) + 1 RETURNING laatste`,
 	)
 		.bind(jaar)
 		.first();
@@ -93,24 +117,8 @@ async function stuurMail(env, mail, sleutel) {
 	if (!res.ok) throw new Error(`Resend ${res.status}: ${await res.text()}`);
 }
 
-export async function factureer(env, klant, datum) {
-	const maand = datum.slice(0, 7);
-	const bestaand = await env.DB.prepare("SELECT nummer, verstuurd_op FROM facturen WHERE klant_id = ?1 AND maand = ?2")
-		.bind(klant.id, maand)
-		.first();
-	if (bestaand?.verstuurd_op) return null;
-
-	// een nummer dat al vergeven is maar waarvan het versturen mislukte, wordt hergebruikt
-	const nummer = bestaand?.nummer ?? (await volgendNummer(env, datum.slice(0, 4)));
-	const factuur = stelOp(klant, nummer, datum, Number(env.BETAALTERMIJN));
-	if (!bestaand) {
-		await env.DB.prepare(
-			"INSERT INTO facturen (nummer, klant_id, klant_naam, maand, totaal, datum, vervaldatum) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-		)
-			.bind(nummer, klant.id, klant.naam, maand, factuur.totaal, datum, factuur.vervaldatumTekst)
-			.run();
-	}
-
+// maakt de PDF en mailt hem naar de klant, met een kopie naar ons
+async function verstuur(env, klant, factuur, sleutel, { onderwerp, waarvoor }) {
 	const gegevens = bedrijf(env);
 	const pdf = await maakPdf(factuur, gegevens, LETTERS);
 	await stuurMail(
@@ -120,11 +128,11 @@ export async function factureer(env, klant, datum) {
 			to: [klant.email],
 			bcc: [env.ONTVANGER],
 			reply_to: gegevens.email,
-			subject: `Factuur ${nummer} van ${gegevens.naam} (${factuur.periode})`,
+			subject: `Factuur ${factuur.nummer} van ${gegevens.naam}${onderwerp ? ` (${onderwerp})` : ""}`,
 			text: [
 				`Beste ${klant.contactpersoon || klant.naam},`,
 				"",
-				`In de bijlage vind je factuur ${nummer} voor ${factuur.periode}, totaal ${geld(factuur.totaal)}.`,
+				`In de bijlage vind je factuur ${factuur.nummer}${waarvoor ? ` voor ${waarvoor}` : ""}, totaal ${geld(factuur.totaal)}.`,
 				`Graag betalen vóór ${datumLang(factuur.vervaldatumTekst)} op ${gegevens.iban} t.n.v. ${gegevens.tnv}, onder vermelding van het factuurnummer.`,
 				"",
 				"Vragen? Beantwoord deze mail.",
@@ -132,11 +140,62 @@ export async function factureer(env, klant, datum) {
 				"Groet,",
 				gegevens.naam,
 			].join("\n"),
-			attachments: [{ filename: `Factuur ${nummer}.pdf`, content: base64(pdf) }],
+			attachments: [{ filename: `Factuur ${factuur.nummer}.pdf`, content: base64(pdf) }],
 		},
-		`factuur-${nummer}`,
+		sleutel,
 	);
-	await env.DB.prepare("UPDATE facturen SET verstuurd_op = ?1 WHERE nummer = ?2").bind(new Date().toISOString(), nummer).run();
+	await env.DB.prepare("UPDATE facturen SET verstuurd_op = ?1 WHERE nummer = ?2").bind(new Date().toISOString(), factuur.nummer).run();
+}
+
+// een eigen sleutel per factuur, zodat een nummer dat na verwijderen terugkomt toch verstuurd wordt
+const nieuweSleutel = (nummer) => `factuur-${nummer}-${crypto.randomUUID()}`;
+
+export async function factureer(env, klant, datum) {
+	const maand = datum.slice(0, 7);
+	const bestaand = await env.DB.prepare("SELECT nummer, sleutel, verstuurd_op FROM facturen WHERE klant_id = ?1 AND maand = ?2")
+		.bind(klant.id, maand)
+		.first();
+	if (bestaand?.verstuurd_op) return null;
+
+	// een nummer dat al vergeven is maar waarvan het versturen mislukte, wordt hergebruikt
+	const nummer = bestaand?.nummer ?? (await volgendNummer(env, datum.slice(0, 4)));
+	const sleutel = bestaand?.sleutel ?? nieuweSleutel(nummer);
+	const factuur = stelOp(klant, nummer, datum, Number(env.BETAALTERMIJN));
+	if (!bestaand) {
+		await env.DB.prepare(
+			"INSERT INTO facturen (nummer, klant_id, klant_naam, soort, maand, totaal, datum, vervaldatum, sleutel) VALUES (?1, ?2, ?3, 'maand', ?4, ?5, ?6, ?7, ?8)",
+		)
+			.bind(nummer, klant.id, klant.naam, maand, factuur.totaal, datum, factuur.vervaldatumTekst, sleutel)
+			.run();
+	}
+	await verstuur(env, klant, factuur, sleutel, { onderwerp: factuur.periode, waarvoor: factuur.periode });
+	return nummer;
+}
+
+// een losse factuur gaat meteen weg; lukt dat niet, dan verdwijnt hij weer en komt het nummer vrij
+export async function verstuurLos(env, klant, invoer, datum) {
+	const jaar = datum.slice(0, 4);
+	const nummer = await volgendNummer(env, jaar);
+	const sleutel = nieuweSleutel(nummer);
+	const factuur = stelLosOp(klant, nummer, datum, Number(env.BETAALTERMIJN), invoer);
+	const tellerTerug = env.DB.prepare("UPDATE teller SET laatste = laatste - 1 WHERE jaar = ?1 AND laatste = ?2").bind(jaar, Number(nummer.slice(5)));
+	try {
+		await env.DB.prepare(
+			"INSERT INTO facturen (nummer, klant_id, klant_naam, soort, omschrijving, totaal, datum, vervaldatum, sleutel) VALUES (?1, ?2, ?3, 'los', ?4, ?5, ?6, ?7, ?8)",
+		)
+			.bind(nummer, klant.id, klant.naam, invoer.regels[0].omschrijving, factuur.totaal, datum, factuur.vervaldatumTekst, sleutel)
+			.run();
+	} catch (fout) {
+		await tellerTerug.run();
+		throw fout;
+	}
+	try {
+		await verstuur(env, klant, factuur, sleutel, { onderwerp: "", waarvoor: invoer.regels[0].omschrijving.toLowerCase() });
+	} catch (fout) {
+		// niet verstuurd: de factuur verdwijnt weer en het nummer komt vrij
+		await env.DB.batch([env.DB.prepare("DELETE FROM facturen WHERE nummer = ?1 AND verstuurd_op IS NULL").bind(nummer), tellerTerug]);
+		throw fout;
+	}
 	return nummer;
 }
 

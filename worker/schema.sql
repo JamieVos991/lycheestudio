@@ -14,15 +14,18 @@ CREATE TABLE IF NOT EXISTS klanten (
 	actief INTEGER NOT NULL DEFAULT 1
 );
 
--- elke klant krijgt per maand hooguit één factuur
+-- maandfacturen (hooguit één per klant per maand) en losse facturen, zoals een opleverfactuur
 CREATE TABLE IF NOT EXISTS facturen (
 	nummer TEXT PRIMARY KEY, -- 2026-0001
 	klant_id TEXT NOT NULL,
 	klant_naam TEXT NOT NULL, -- zoals op de factuur, ook als de klant later wijzigt
-	maand TEXT NOT NULL, -- 2026-11
+	soort TEXT NOT NULL DEFAULT 'maand', -- maand of los
+	maand TEXT, -- 2026-11 bij een maandfactuur, leeg bij een losse factuur
+	omschrijving TEXT NOT NULL DEFAULT '', -- korte omschrijving voor de lijst, bij een losse factuur
 	totaal INTEGER NOT NULL, -- centen, inclusief btw
 	datum TEXT NOT NULL, -- 2026-11-01
 	vervaldatum TEXT NOT NULL,
+	sleutel TEXT, -- unieke sleutel voor Resend, zodat een hergebruikt nummer toch verstuurd wordt
 	verstuurd_op TEXT, -- leeg zolang het versturen niet gelukt is
 	betaald_op TEXT,
 	UNIQUE (klant_id, maand)

@@ -43,8 +43,11 @@
 
         <section id="facturen" class="app-tab" aria-labelledby="facturen-kop" hidden>
           <div class="app-kop">
-            <h1 id="facturen-kop">Facturen</h1>
-            <p class="app-sub">Gaan automatisch de deur uit, per klant op de dag die je kiest</p>
+            <div>
+              <h1 id="facturen-kop">Facturen</h1>
+              <p class="app-sub">Gaan automatisch de deur uit, per klant op de dag die je kiest</p>
+            </div>
+            <button type="button" class="knop knop-klein" data-nieuw="los">Losse factuur maken</button>
           </div>
           <div data-facturen></div>
         </section>
@@ -106,6 +109,45 @@
           <button type="submit" class="knop">Opslaan</button>
           <button type="button" class="knop knop-stil" data-sluit>Annuleren</button>
           <button type="button" class="knop-tekst" data-nu hidden>Factuur nu versturen</button>
+          <button type="button" class="knop-tekst" data-verwijder hidden>Verwijderen</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog class="venster venster-breed" id="los-venster" aria-labelledby="los-venster-kop">
+      <form class="formulier" data-formulier="los" novalidate>
+        <h2 id="los-venster-kop">Losse factuur</h2>
+        <input type="hidden" name="sleutel" />
+        <p class="formulier-uitleg">Voor eenmalig werk, zoals de oplevering van een website. Gaat meteen naar de klant, los van de maandfactuur.</p>
+        <p><label for="l-klant">Klant</label><select id="l-klant" name="klant" required></select></p>
+        <fieldset class="regels">
+          <legend>Regels, zonder btw</legend>
+          <div class="regels-kop regels-kop-los" aria-hidden="true"><span>Omschrijving</span><span>Aantal</span><span>Eenheid</span><span>Tarief</span></div>
+          <ol class="regels-lijst" data-los-regels></ol>
+          <button type="button" class="knop-tekst" data-los-regel-erbij>Regel toevoegen</button>
+        </fieldset>
+        <div class="formulier-rij formulier-rij-korting">
+          <p><label for="l-korting">Korting in %</label><input id="l-korting" name="korting" inputmode="decimal" autocomplete="off" placeholder="0" /></p>
+          <p><label for="l-korting-tekst">Tekst bij de korting</label><input id="l-korting-tekst" name="kortingTekst" autocomplete="off" placeholder="volgens offerte" /></p>
+        </div>
+        <div class="formulier-rij">
+          <p><label for="l-offerte">Offertedatum</label><input id="l-offerte" name="offerte" type="date" aria-describedby="l-offerte-uitleg" /></p>
+          <p>
+            <label for="l-btw">Btw</label>
+            <select id="l-btw" name="btw">
+              <option value="21">21%</option>
+              <option value="9">9%</option>
+              <option value="0">0% (verlegd of vrijgesteld)</option>
+            </select>
+          </p>
+        </div>
+        <small class="formulier-uitleg" id="l-offerte-uitleg">Niet verplicht. Staat naast de factuurdatum op de factuur.</small>
+        <p><label for="l-opmerking">Opmerking onderaan</label><textarea id="l-opmerking" name="opmerking" rows="2" maxlength="200" placeholder="Hosting en onderhoud (€ 50 per maand excl. btw) worden apart gefactureerd."></textarea></p>
+        <dl class="los-totaal" data-los-totaal aria-live="polite"></dl>
+        <output class="formulier-fout" role="alert"></output>
+        <div class="formulier-knoppen">
+          <button type="submit" class="knop">Versturen</button>
+          <button type="button" class="knop knop-stil" data-sluit>Annuleren</button>
           <button type="button" class="knop-tekst" data-verwijder hidden>Verwijderen</button>
         </div>
       </form>

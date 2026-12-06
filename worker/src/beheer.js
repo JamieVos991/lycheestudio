@@ -5,11 +5,12 @@
 //   POST /admin/factuur/betaald  factuur als (on)betaald markeren
 //   POST /admin/factuur/nu       de factuur van deze maand meteen versturen
 //   POST /admin/factuur/verwijder  factuur weghalen
+//   POST /admin/factuur/los      een losse factuur (bijv. oplevering) maken en meteen versturen
 //   POST /admin/kosten           vaste kosten toevoegen of wijzigen
 //   POST /admin/kosten/verwijder vaste kosten verwijderen
 import { Afwijzing } from "./afwijzing.js";
 import { sessie } from "./admin.js";
-import { klantUitRij, ontbrekend, factuurdagIn, factureer } from "./facturen.js";
+import { klantUitRij, ontbrekend, factuurdagIn, factureer, verstuurLos } from "./facturen.js";
 import { vandaag, plusDagen, opDag } from "./tijd.js";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -233,6 +234,52 @@ async function verstuurNu(request, env) {
 	return { nummer };
 }
 
+// een losse factuur, bijvoorbeeld de oplevering van een website, met aantallen en eventueel korting
+async function losseFactuur(request, env) {
+	await sessie(request, env);
+	const invoer = await request.json().catch(() => ({}));
+	const missend = ontbrekend(env);
+	if (missend.length) throw new Afwijzing(409, `Vul eerst de bedrijfsgegevens in: ${missend.join(", ")}`);
+	const rij = await env.DB.prepare("SELECT * FROM klanten WHERE id = ?1").bind(String(invoer.klant_id ?? "")).first();
+	if (!rij) throw new Afwijzing(404, "Kies een klant");
+
+	const lijst = Array.isArray(invoer.regels) ? invoer.regels.slice(0, 30) : [];
+	const regels = lijst.map((r) => {
+		const omschrijving = tekst(r.omschrijving, 160, "Omschrijving is te lang");
+		const aantal = Number(String(r.aantal ?? 1).replace(",", "."));
+		if (!Number.isFinite(aantal) || aantal <= 0 || aantal > 10_000) throw new Afwijzing(422, `Ongeldig aantal bij "${omschrijving}"`);
+		return {
+			omschrijving,
+			toelichting: tekst(r.toelichting, 240, "Toelichting is te lang"),
+			aantal,
+			eenheid: tekst(r.eenheid, 20, "Eenheid is te lang"),
+			tarief: bedragInCenten(r.tarief, `Ongeldig tarief bij "${omschrijving}"`),
+		};
+	});
+	if (!regels.length || regels.some((r) => r.omschrijving === "")) throw new Afwijzing(422, "Geef minstens één regel met een omschrijving");
+	const korting = Number(String(invoer.korting || 0).replace(",", "."));
+	if (!Number.isFinite(korting) || korting < 0 || korting > 100) throw new Afwijzing(422, "Kies een korting van 0 tot en met 100 procent");
+	const btw = Number(invoer.btw);
+	if (![0, 9, 21].includes(btw)) throw new Afwijzing(422, "Kies 0, 9 of 21 procent btw");
+	const offerte = String(invoer.offerte ?? "");
+	if (offerte && (!DATUM.test(offerte) || Number.isNaN(Date.parse(offerte)))) throw new Afwijzing(422, "Ongeldige offertedatum");
+
+	try {
+		const nummer = await verstuurLos(env, klantUitRij(rij), {
+			regels,
+			korting,
+			kortingTekst: tekst(invoer.kortingTekst, 80, "Tekst bij de korting is te lang"),
+			btw,
+			offerte,
+			opmerking: tekst(invoer.opmerking, 200, "Opmerking is te lang"),
+		}, vandaag());
+		return { nummer };
+	} catch (fout) {
+		console.error("losse factuur mislukt", fout);
+		throw new Afwijzing(502, "Versturen mislukt, probeer het later opnieuw");
+	}
+}
+
 async function bewaarKosten(request, env) {
 	await sessie(request, env);
 	const invoer = await request.json().catch(() => ({}));
@@ -270,6 +317,7 @@ export const BEHEER_ROUTES = {
 	"POST /admin/factuur/betaald": markeerBetaald,
 	"POST /admin/factuur/nu": verstuurNu,
 	"POST /admin/factuur/verwijder": verwijderFactuur,
+	"POST /admin/factuur/los": losseFactuur,
 	"POST /admin/kosten": bewaarKosten,
 	"POST /admin/kosten/verwijder": verwijderKosten,
 };

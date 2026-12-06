@@ -27,6 +27,8 @@ const datum = (d) =>
 	new Intl.DateTimeFormat("nl-NL", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "Europe/Amsterdam" })
 		.format(d)
 		.replace(/\//g, "-");
+const getal = (n) => new Intl.NumberFormat("nl-NL", { maximumFractionDigits: 2 }).format(n);
+const aantal = (r) => [getal(r.aantal ?? 1), r.eenheid].filter(Boolean).join(" ");
 
 export async function maakPdf(factuur, bedrijf, letters) {
 	const doc = await PDFDocument.create();
@@ -103,8 +105,11 @@ export async function maakPdf(factuur, bedrijf, letters) {
 		["Factuurnummer", factuur.nummer],
 		["Factuurdatum", datum(factuur.datum)],
 		["Vervaldatum", datum(factuur.vervaldatum)],
-		["Periode", factuur.periode],
-	].forEach(([l, w], i) => {
+		factuur.periode && ["Periode", factuur.periode],
+		factuur.offerte && ["Offerte", datum(new Date(`${factuur.offerte}T12:00:00Z`))],
+	]
+		.filter(Boolean)
+		.forEach(([l, w], i) => {
 		const x = LINKS + i * (kolom + 16 * PX);
 		label(l, x, y - 6 * MM - 8);
 		tekst(w, x, y - 6 * MM - 8 - 6 * PX - 12, { font: f.semibold });
@@ -123,14 +128,31 @@ export async function maakPdf(factuur, bedrijf, letters) {
 	label("Bedrag", xBedrag, y, { rechts: true });
 	y -= 8 * PX + 3;
 	lijn(y, LINKS, RECHTS, INKT);
-	for (const r of factuur.regels) {
+	const omschrijvingBreed = xAantal - 60 - LINKS;
+	const rij = (vul) => {
 		y -= 12 * PX + 10.5;
-		const eind = alinea([{ t: r.omschrijving }], LINKS, y, xAantal - 60 - LINKS, { grootte: 10.5 });
-		tekst(`${r.aantal ?? 1}`, xAantal, y, { rechts: true });
-		tekst(geld(r.tarief ?? r.centen), xTarief, y, { rechts: true });
-		tekst(geld(r.centen), xBedrag, y, { rechts: true });
-		y = eind + 10.5 * 1.45 - 10.5 - 12 * PX - 3;
+		y = vul(y) + 10.5 * 1.45 - 10.5 - 12 * PX - 3;
 		lijn(y);
+	};
+	for (const r of factuur.regels) {
+		rij((top) => {
+			let eind = alinea([{ t: r.omschrijving }], LINKS, top, omschrijvingBreed, { grootte: 10.5 });
+			// de toelichting klein en grijs eronder
+			if (r.toelichting) {
+				eind = alinea([{ t: r.toelichting }], LINKS, eind + 10.5 * 1.45 - 9 * 1.45 - 2, omschrijvingBreed, { grootte: 9, kleur: GRIJS });
+			}
+			tekst(aantal(r), xAantal, top, { rechts: true });
+			tekst(geld(r.tarief ?? r.centen), xTarief, top, { rechts: true });
+			tekst(geld(r.centen), xBedrag, top, { rechts: true });
+			return eind;
+		});
+	}
+	if (factuur.kortingCenten) {
+		rij((top) => {
+			const omschrijving = [`Korting ${getal(factuur.korting)}%`, factuur.kortingTekst].filter(Boolean).join(" ");
+			tekst(`− ${geld(factuur.kortingCenten)}`, xBedrag, top, { rechts: true, kleur: GRIJS });
+			return alinea([{ t: omschrijving }], LINKS, top, omschrijvingBreed, { grootte: 10.5, kleur: GRIJS });
+		});
 	}
 
 	// totalen
@@ -158,9 +180,9 @@ export async function maakPdf(factuur, bedrijf, letters) {
 	let vy = onder + 90;
 	tekst("Bedankt voor de fijne samenwerking!", LINKS, vy, { font: f.bold, grootte: 12, kleur: ROOD });
 	vy -= 6 * PX + 9.5 * 1.45;
-	alinea(
+	vy = alinea(
 		[
-			{ t: "Graag het totaalbedrag binnen 14 dagen overmaken op" },
+			{ t: `Graag het totaalbedrag binnen ${factuur.betaaltermijn ?? 14} dagen overmaken op` },
 			{ t: bedrijf.iban, font: f.bold },
 			{ t: `t.n.v. ${bedrijf.tnv}, onder vermelding van factuurnummer ${factuur.nummer}.` },
 		],
@@ -168,6 +190,7 @@ export async function maakPdf(factuur, bedrijf, letters) {
 		vy,
 		voetBreed,
 	);
+	if (factuur.opmerking) alinea([{ t: factuur.opmerking }], LINKS, vy - 6 * PX, voetBreed);
 	let ry = onder + 90 - 2;
 	for (const r of bedrijfsregels) {
 		tekst(r, xRechts, ry, { grootte: 9.5 });
