@@ -78,7 +78,11 @@ export async function start(pagina, api) {
 	}
 
 	function tekenAgenda() {
-		const open = gegevens.facturen.filter((f) => !f.betaald_op).reduce((som, f) => som + f.totaal, 0);
+		// openstaande facturen plus wat deze maand nog automatisch de deur uit gaat
+		const maand = gegevens.vandaag.slice(0, 7);
+		const open =
+			gegevens.facturen.filter((f) => !f.betaald_op).reduce((som, f) => som + f.totaal, 0) +
+			gegevens.klanten.filter((k) => k.volgende?.startsWith(maand)).reduce((som, k) => som + k.totaal, 0);
 		$("[data-openstaand]").textContent = geld(open);
 		$("[data-kosten-maand]").textContent = perMaandTekst();
 
