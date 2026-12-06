@@ -17,6 +17,20 @@ npx wrangler secret put TURNSTILE_SECRET
 npx wrangler deploy
 ```
 
+## Inloggen voor /admin.html
+
+`lychees.studio/login.html` stuurt de inlog naar `POST /login` van deze Worker en gaat daarna
+naar `lychees.studio/admin.html`. De inlognaam staat in `wrangler.toml` (`ADMIN_GEBRUIKER`).
+Eenmalig de twee geheimen zetten (kies een sterk wachtwoord, de sleutel is minstens 32 tekens):
+
+```sh
+npx wrangler secret put ADMIN_WACHTWOORD
+npx wrangler secret put SESSIE_SLEUTEL
+npx wrangler deploy
+```
+
+Een nieuwe `SESSIE_SLEUTEL` logt iedereen meteen uit.
+
 ## Formulier omzetten
 
 Zet in `index.html` en `en/index.html`:
@@ -35,3 +49,9 @@ npx wrangler dev --var RESEND_API_KEY:nep --var TURNSTILE_SECRET:1x0000000000000
 ```
 
 De controles werken dan, alleen het echte versturen mislukt.
+
+Voor de loginpagina met `npm run dev` erbij:
+
+```sh
+npx wrangler dev --var EXTRA_HERKOMST:http://localhost:5173 --var ADMIN_WACHTWOORD:test --var SESSIE_SLEUTEL:een-lokale-sleutel-van-minstens-32-tekens
+```

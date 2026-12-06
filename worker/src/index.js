@@ -1,22 +1,19 @@
 // Mail-API van lychees.studio, draait als Cloudflare Worker en verstuurt via Resend.
-//   POST /contact  contactformulier, mail naar ONTVANGER
+//   POST /contact       contactformulier, mail naar ONTVANGER
+//   POST /login         inloggen voor de beheerpagina (zie admin.js)
+//   GET  /admin/sessie  controleert of een beheerder ingelogd is
 // Het formulier post dezelfde velden als naar Formspree (FormData), en fouten hebben
 // dezelfde vorm ({ errors: [{ message }] }), dus main.js hoeft daarvoor niet te veranderen.
-// De sleutels staan als geheim in Cloudflare (RESEND_API_KEY, TURNSTILE_SECRET), niet in de code.
+// De sleutels staan als geheim in Cloudflare (RESEND_API_KEY, TURNSTILE_SECRET,
+// ADMIN_WACHTWOORD, SESSIE_SLEUTEL), niet in de code.
+import { Afwijzing } from "./afwijzing.js";
+import { inloggen, sessie } from "./admin.js";
 
 const HERKOMST = ["https://lychees.studio", "https://www.lychees.studio"];
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-// fout met een statuscode voor de bezoeker
-class Afwijzing extends Error {
-	constructor(status, melding) {
-		super(melding);
-		this.status = status;
-	}
-}
-
-function antwoord(status, melding, herkomst) {
-	const inhoud = melding ? { errors: [{ message: melding }] } : { ok: true };
+function antwoord(status, melding, herkomst, gegevens = {}) {
+	const inhoud = melding ? { errors: [{ message: melding }] } : { ok: true, ...gegevens };
 	return new Response(JSON.stringify(inhoud), {
 		status,
 		headers: {
@@ -88,36 +85,45 @@ async function contact(invoer, request, env) {
 	});
 }
 
+const ROUTES = {
+	"POST /contact": async (request, env) => {
+		let invoer;
+		try {
+			invoer = await request.formData();
+		} catch {
+			throw new Afwijzing(400, "Ongeldige invoer");
+		}
+		await contact(invoer, request, env);
+	},
+	"POST /login": inloggen,
+	"GET /admin/sessie": sessie,
+};
+
 export default {
 	async fetch(request, env) {
 		const herkomst = request.headers.get("Origin") ?? "";
-		// alleen vanaf de eigen site
-		if (!HERKOMST.includes(herkomst)) return antwoord(403, "Niet toegestaan", HERKOMST[0]);
+		// alleen vanaf de eigen site; EXTRA_HERKOMST is voor lokaal testen (wrangler dev --var)
+		const toegestaan = [...HERKOMST, ...(env.EXTRA_HERKOMST ? [env.EXTRA_HERKOMST] : [])];
+		if (!toegestaan.includes(herkomst)) return antwoord(403, "Niet toegestaan", HERKOMST[0]);
 
 		if (request.method === "OPTIONS") {
 			return new Response(null, {
 				status: 204,
 				headers: {
 					"Access-Control-Allow-Origin": herkomst,
-					"Access-Control-Allow-Methods": "POST",
+					"Access-Control-Allow-Methods": "GET, POST",
+					"Access-Control-Allow-Headers": "Authorization, Content-Type",
 					"Access-Control-Max-Age": "86400",
 					Vary: "Origin",
 				},
 			});
 		}
-		if (request.method !== "POST") return antwoord(405, "Alleen POST", herkomst);
-		if (new URL(request.url).pathname !== "/contact") return antwoord(404, "Niet gevonden", herkomst);
 
-		let invoer;
-		try {
-			invoer = await request.formData();
-		} catch {
-			return antwoord(400, "Ongeldige invoer", herkomst);
-		}
+		const route = ROUTES[`${request.method} ${new URL(request.url).pathname}`];
+		if (!route) return antwoord(404, "Niet gevonden", herkomst);
 
 		try {
-			await contact(invoer, request, env);
-			return antwoord(200, "", herkomst);
+			return antwoord(200, "", herkomst, await route(request, env));
 		} catch (fout) {
 			if (fout instanceof Afwijzing) return antwoord(fout.status, fout.message, herkomst);
 			console.error(fout);

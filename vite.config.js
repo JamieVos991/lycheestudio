@@ -13,6 +13,8 @@ export default defineConfig({
         en: resolve(__dirname, 'en/index.html'),
         artquake: resolve(__dirname, 'werk/artquake.html'),
         reconnectBalance: resolve(__dirname, 'werk/reconnect-balance.html'),
+        login: resolve(__dirname, 'login.html'),
+        admin: resolve(__dirname, 'admin.html'),
       },
     },
     target: 'es2020',

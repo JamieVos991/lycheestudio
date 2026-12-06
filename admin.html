@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="nl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Beheer | Lychees.studio</title>
+    <meta name="robots" content="noindex, nofollow" />
+    <link rel="icon" href="images/logo.avif" type="image/avif" />
+    <link rel="stylesheet" href="styles/styleguide.css" />
+    <link rel="stylesheet" href="styles/beheer.css" />
+  </head>
+  <body>
+    <!-- verborgen tot de Worker de sessie heeft goedgekeurd -->
+    <main id="admin" class="beheer-kaart" hidden>
+      <span class="beheer-merk">LYCHEES.STUDIO</span>
+      <h1>Beheer</h1>
+      <p>Ingelogd als <strong data-gebruiker></strong></p>
+      <button type="button" class="btn btn-stil" data-uitloggen>Uitloggen</button>
+    </main>
+    <script type="module" src="beheer.js"></script>
+  </body>
+</html>

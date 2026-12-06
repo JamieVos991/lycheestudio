@@ -1,0 +1,91 @@
+/* Login- en beheerpagina: één kaart op de lichte achtergrond, in de stijl van de site */
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 2rem 1rem;
+  color: var(--color-ink);
+}
+
+.beheer-kaart {
+  width: min(100%, 26rem);
+  background: #fff;
+  border: var(--border);
+  box-shadow: 0.375rem 0.375rem 0 var(--color-ink);
+  padding: 2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+
+  h1 {
+    font-size: 2rem;
+    color: var(--color-ink);
+  }
+
+  p {
+    line-height: 1.6;
+    color: var(--color-muted);
+  }
+}
+
+.beheer-merk {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--color-ink);
+}
+
+#login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+
+  label {
+    display: block;
+    font-size: var(--font-size-label);
+    font-weight: 500;
+    color: var(--color-muted);
+    margin-bottom: 0.25rem;
+  }
+
+  input {
+    width: 100%;
+    background: transparent;
+    border: none;
+    border-bottom: 0.0625rem solid rgba(0, 0, 0, 0.2);
+    padding: 0.6rem 0;
+    font-family: var(--font);
+    font-size: 1rem;
+    color: var(--color-ink);
+    transition: border-color 0.15s var(--ease);
+
+    &:focus {
+      border-bottom-color: var(--color-ink);
+    }
+  }
+
+  output {
+    min-height: 1.5rem;
+    font-weight: 500;
+    color: var(--color-primary);
+  }
+
+  .btn {
+    width: 100%;
+
+    &:disabled {
+      opacity: 0.6;
+      cursor: wait;
+    }
+  }
+}
+
+.btn-stil {
+  background: #fff;
+  color: var(--color-ink);
+}
