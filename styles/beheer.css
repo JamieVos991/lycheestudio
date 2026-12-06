@@ -743,3 +743,7 @@ input[type="checkbox"] {
   color: var(--color-ink);
   border-left: 8px solid var(--color-success);
 }
+
+.knop-gevaar {
+  color: var(--color-error);
+}

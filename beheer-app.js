@@ -110,7 +110,7 @@ export async function start(pagina, api) {
 			return;
 		}
 		doos.innerHTML = `<div class="tabel-schuif"><table class="tabel">
-			<thead><tr><th scope="col">Nummer</th><th scope="col">Klant</th><th scope="col">Maand</th><th scope="col" class="getal">Totaal</th><th scope="col">Vervalt</th><th scope="col">Betaald</th></tr></thead>
+			<thead><tr><th scope="col">Nummer</th><th scope="col">Klant</th><th scope="col">Maand</th><th scope="col" class="getal">Totaal</th><th scope="col">Vervalt</th><th scope="col">Betaald</th><th scope="col"><span class="verborgen">Acties</span></th></tr></thead>
 			<tbody>${gegevens.facturen
 				.map((f) => {
 					const teLaat = !f.betaald_op && f.vervaldatum < gegevens.vandaag;
@@ -122,6 +122,7 @@ export async function start(pagina, api) {
 						<td>${datumMetJaar(f.vervaldatum)}${teLaat ? ' <span class="label-fout">te laat</span>' : ""}</td>
 						<td><label class="vink"><input type="checkbox" aria-label="Factuur ${ontsnap(f.nummer)} betaald" data-betaald="${ontsnap(f.nummer)}"${f.betaald_op ? " checked" : ""} />
 							<span>${f.betaald_op ? datumMetJaar(f.betaald_op) : "Nee"}</span></label></td>
+						<td class="actie"><button type="button" class="knop-tekst knop-gevaar" data-verwijder-factuur="${ontsnap(f.nummer)}">Verwijderen<span class="verborgen"> factuur ${ontsnap(f.nummer)}</span></button></td>
 					</tr>`;
 				})
 				.join("")}</tbody></table></div>`;
@@ -186,6 +187,40 @@ export async function start(pagina, api) {
 		} catch (err) {
 			vak.checked = !vak.checked;
 			vak.disabled = false;
+			fout.textContent = err.message;
+			fout.hidden = false;
+		}
+	});
+
+	// ---- factuur verwijderen ----
+	$("[data-facturen]").addEventListener("click", async (e) => {
+		const knop = e.target.closest("[data-verwijder-factuur]");
+		if (!knop) return;
+		const f = gegevens.facturen.find((f) => f.nummer === knop.dataset.verwijderFactuur);
+		const [jaar] = f.nummer.split("-");
+		const laatste = !gegevens.facturen.some((g) => g.nummer.startsWith(`${jaar}-`) && g.nummer > f.nummer);
+		const dezeMaand = f.maand === gegevens.vandaag.slice(0, 7);
+		const vraag = [
+			`Factuur ${f.nummer} van ${f.klant_naam} (${geld(f.totaal)}) verwijderen? Dit kan niet ongedaan worden.`,
+			"De klant heeft de mail al ontvangen; bij een echte fout is een creditfactuur netter.",
+			laatste
+				? "Het nummer komt vrij voor de volgende factuur."
+				: "Er valt dan een gat in de nummering, omdat er al latere facturen zijn.",
+			dezeMaand ? "Let op: bij de volgende run krijgt deze klant deze maand opnieuw een factuur, tenzij je hem op pauze zet." : "",
+		]
+			.filter(Boolean)
+			.join("\n\n");
+		if (!confirm(vraag)) return;
+		knop.disabled = true;
+		knop.setAttribute("aria-busy", "true");
+		try {
+			await api("/admin/factuur/verwijder", { nummer: f.nummer });
+			await laad();
+			gelukt.textContent = `Factuur ${f.nummer} is verwijderd.`;
+			gelukt.hidden = false;
+		} catch (err) {
+			knop.disabled = false;
+			knop.removeAttribute("aria-busy");
 			fout.textContent = err.message;
 			fout.hidden = false;
 		}

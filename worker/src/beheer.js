@@ -4,6 +4,7 @@
 //   POST /admin/klant/verwijder  klant verwijderen, alleen zonder facturen
 //   POST /admin/factuur/betaald  factuur als (on)betaald markeren
 //   POST /admin/factuur/nu       de factuur van deze maand meteen versturen
+//   POST /admin/factuur/verwijder  factuur weghalen
 //   POST /admin/kosten           vaste kosten toevoegen of wijzigen
 //   POST /admin/kosten/verwijder vaste kosten verwijderen
 import { Afwijzing } from "./afwijzing.js";
@@ -197,6 +198,22 @@ async function markeerBetaald(request, env) {
 	if (!meta.changes) throw new Afwijzing(404, "Factuur niet gevonden");
 }
 
+// factuur weghalen; was het de laatst uitgegeven van dat jaar, dan krijgt de volgende factuur
+// dat nummer weer, zodat er geen gat in de reeks valt
+async function verwijderFactuur(request, env) {
+	await sessie(request, env);
+	const nummer = String((await request.json().catch(() => ({}))).nummer ?? "");
+	const [, jaar, volgnummer] = nummer.match(/^(\d{4})-(\d+)$/) ?? [];
+	if (!jaar) throw new Afwijzing(404, "Factuur niet gevonden");
+	const [weg, teller] = await env.DB.batch([
+		env.DB.prepare("DELETE FROM facturen WHERE nummer = ?1").bind(nummer),
+		env.DB.prepare("UPDATE teller SET laatste = laatste - 1 WHERE jaar = ?1 AND laatste = ?2 AND NOT EXISTS (SELECT 1 FROM facturen WHERE nummer = ?3)")
+			.bind(jaar, Number(volgnummer), nummer),
+	]);
+	if (!weg.meta.changes) throw new Afwijzing(404, "Factuur niet gevonden");
+	return { nummerVrij: teller.meta.changes > 0 };
+}
+
 // de factuur van deze maand meteen versturen, zonder op de geplande dag te wachten
 async function verstuurNu(request, env) {
 	await sessie(request, env);
@@ -252,6 +269,7 @@ export const BEHEER_ROUTES = {
 	"POST /admin/klant/verwijder": verwijderKlant,
 	"POST /admin/factuur/betaald": markeerBetaald,
 	"POST /admin/factuur/nu": verstuurNu,
+	"POST /admin/factuur/verwijder": verwijderFactuur,
 	"POST /admin/kosten": bewaarKosten,
 	"POST /admin/kosten/verwijder": verwijderKosten,
 };
