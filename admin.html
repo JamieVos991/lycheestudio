@@ -73,20 +73,32 @@
         <p><label for="k-naam">Bedrijfsnaam</label><input id="k-naam" name="naam" required autocomplete="off" /></p>
         <p><label for="k-contact">Contactpersoon</label><input id="k-contact" name="contactpersoon" autocomplete="off" /></p>
         <p><label for="k-email">Factuur-e-mail</label><input id="k-email" name="email" type="email" required autocomplete="off" /></p>
-        <p><label for="k-adres">Adres</label><textarea id="k-adres" name="adres" rows="3"></textarea></p>
-        <p>
-          <label for="k-btw">Btw</label>
-          <select id="k-btw" name="btw">
-            <option value="21">21%</option>
-            <option value="9">9%</option>
-            <option value="0">0% (verlegd of vrijgesteld)</option>
-          </select>
-        </p>
-        <p>
-          <label for="k-regels">Factuurregels, per maand en zonder btw</label>
-          <textarea id="k-regels" name="regels" rows="4" aria-describedby="k-regels-uitleg" required></textarea>
-          <small id="k-regels-uitleg">Eén regel per post, bijvoorbeeld: Hosting en onderhoud = 49,95</small>
-        </p>
+        <p><label for="k-straat">Straat en huisnummer</label><input id="k-straat" name="straat" autocomplete="off" /></p>
+        <div class="formulier-rij formulier-rij-postcode">
+          <p><label for="k-postcode">Postcode</label><input id="k-postcode" name="postcode" autocomplete="off" /></p>
+          <p><label for="k-plaats">Plaats</label><input id="k-plaats" name="plaats" autocomplete="off" /></p>
+        </div>
+        <div class="formulier-rij">
+          <p>
+            <label for="k-vanaf">Eerste factuur op</label>
+            <input id="k-vanaf" name="vanaf" type="date" required aria-describedby="k-vanaf-uitleg" />
+          </p>
+          <p>
+            <label for="k-btw">Btw</label>
+            <select id="k-btw" name="btw">
+              <option value="21">21%</option>
+              <option value="9">9%</option>
+              <option value="0">0% (verlegd of vrijgesteld)</option>
+            </select>
+          </p>
+        </div>
+        <small class="formulier-uitleg" id="k-vanaf-uitleg">Daarna elke maand op dezelfde dag. De 29e, 30e of 31e wordt in een kortere maand de laatste dag.</small>
+        <fieldset class="regels">
+          <legend>Factuurregels, per maand en zonder btw</legend>
+          <div class="regels-kop" aria-hidden="true"><span>Omschrijving</span><span>Bedrag</span></div>
+          <ol class="regels-lijst" data-regels></ol>
+          <button type="button" class="knop-tekst" data-regel-erbij>Regel toevoegen</button>
+        </fieldset>
         <p class="formulier-vink"><input id="k-actief" name="actief" type="checkbox" checked /><label for="k-actief">Elke maand factureren</label></p>
         <output class="formulier-fout" role="alert"></output>
         <div class="formulier-knoppen">

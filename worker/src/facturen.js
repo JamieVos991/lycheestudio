@@ -1,8 +1,9 @@
-// Maandelijkse facturen. De cron draait op de 1e t/m 3e van de maand: elke actieve klant krijgt
-// één factuur per maand. Al verstuurde facturen worden overgeslagen, dus een mislukte dag wordt
-// de volgende dag vanzelf opnieuw geprobeerd, zonder dubbele facturen of gaten in de nummering.
+// Maandelijkse facturen. De cron draait elke ochtend: een actieve klant krijgt een factuur op de
+// datum van zijn eerste factuur (vanaf) en daarna elke maand op diezelfde dag. Al verstuurde
+// facturen worden overgeslagen, dus een mislukte dag wordt de volgende dag vanzelf opnieuw
+// geprobeerd, zonder dubbele facturen of gaten in de nummering.
 import { maakPdf } from "./pdf.js";
-import { vandaag, plusDagen, datumLang, maandNaam, geld } from "./tijd.js";
+import { vandaag, plusDagen, opDag, datumLang, maandNaam, geld } from "./tijd.js";
 
 export function bedrijf(env) {
 	return {
@@ -23,10 +24,17 @@ export function ontbrekend(env) {
 
 export const klantUitRij = (rij) => ({
 	...rij,
-	adres: rij.adres.split("\n").filter(Boolean),
+	adres: [rij.straat, `${rij.postcode} ${rij.plaats}`.trim()].filter(Boolean),
 	regels: JSON.parse(rij.regels),
 	actief: rij.actief === 1,
 });
+
+// de factuurdag van een klant in de maand van een datum; de 31e wordt in februari de 28e
+export const factuurdagIn = (klant, iso) =>
+	opDag(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)), Number(klant.vanaf.slice(8, 10)));
+
+// is de factuur van deze maand aan de beurt (vandaag, of eerder deze maand en toen mislukt)?
+export const isAanDeBeurt = (klant, iso) => iso >= klant.vanaf && iso >= factuurdagIn(klant, iso);
 
 export function stelOp(klant, nummer, datum, betaaltermijn) {
 	const [jaar, maand] = datum.split("-").map(Number);
@@ -133,7 +141,7 @@ export async function maandrun(env) {
 
 	const { results } = await env.DB.prepare("SELECT * FROM klanten WHERE actief = 1").all();
 	const fouten = [];
-	for (const klant of results.map(klantUitRij)) {
+	for (const klant of results.map(klantUitRij).filter((k) => isAanDeBeurt(k, datum))) {
 		try {
 			const nummer = await factureer(env, klant, datum);
 			if (nummer) console.log(`factuur ${nummer} verstuurd naar ${klant.id}`);
@@ -148,7 +156,7 @@ export async function maandrun(env) {
 			from: `Facturen <${env.AFZENDER_FACTUREN}>`,
 			to: [env.ONTVANGER],
 			subject: `Facturen ${maandNaam(...datum.split("-").map(Number))}: ${fouten.length} mislukt`,
-			text: `Deze facturen zijn niet verstuurd, morgen wordt het opnieuw geprobeerd (t/m de 3e):\n\n${fouten.join("\n")}`,
+			text: `Deze facturen zijn niet verstuurd, morgen wordt het opnieuw geprobeerd:\n\n${fouten.join("\n")}`,
 		}).catch((fout) => console.error("foutmelding versturen mislukt", fout));
 		throw new Error(`${fouten.length} facturen mislukt`);
 	}

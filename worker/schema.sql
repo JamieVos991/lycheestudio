@@ -5,7 +5,10 @@ CREATE TABLE IF NOT EXISTS klanten (
 	naam TEXT NOT NULL,
 	contactpersoon TEXT NOT NULL DEFAULT '',
 	email TEXT NOT NULL,
-	adres TEXT NOT NULL DEFAULT '', -- één regel per adresregel
+	straat TEXT NOT NULL DEFAULT '', -- straat en huisnummer
+	postcode TEXT NOT NULL DEFAULT '',
+	plaats TEXT NOT NULL DEFAULT '',
+	vanaf TEXT NOT NULL, -- eerste factuur, 2027-01-15; daarna elke maand op die dag
 	btw INTEGER NOT NULL DEFAULT 21, -- 0, 9 of 21
 	regels TEXT NOT NULL DEFAULT '[]', -- JSON: [{ "omschrijving": "...", "bedrag": 49.95 }], exclusief btw
 	actief INTEGER NOT NULL DEFAULT 1

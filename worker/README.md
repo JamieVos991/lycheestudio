@@ -49,9 +49,12 @@ Eenmalig, vanuit deze map:
    Zolang er één op `VUL IN` staat, verstuurt de Worker geen facturen en zie je een melding in de admin.
 4. `npx wrangler deploy`
 
-Daarna voeg je klanten toe in de admin. Op de 1e van elke maand om 08:00 UTC krijgt elke actieve
-klant een factuur met PDF, met een kopie (BCC) naar `ONTVANGER`. Mislukt er een, dan krijg je een
-mail en probeert de Worker het de 2e en 3e opnieuw, met hetzelfde factuurnummer.
+Daarna voeg je klanten toe in de admin, met de datum van hun eerste factuur. De cron draait elke
+ochtend om 08:00 UTC: een actieve klant krijgt op die datum een factuur met PDF, en daarna elke
+maand op dezelfde dag, met een kopie (BCC) naar `ONTVANGER`. Mislukt er een, dan krijg je een mail
+en probeert de Worker het de volgende dag opnieuw, met hetzelfde factuurnummer.
+
+Een database van vóór december 2026 eenmalig bijwerken: `npx wrangler d1 execute lychees-beheer --remote --file migratie-1.sql`.
 Betaalde facturen vink je zelf af onder Facturen.
 
 ## Formulier omzetten
@@ -80,4 +83,4 @@ npx wrangler d1 execute lychees-beheer --local --file schema.sql
 npx wrangler dev --test-scheduled --var EXTRA_HERKOMST:http://localhost:5173 --var ADMIN_WACHTWOORD:test --var SESSIE_SLEUTEL:een-lokale-sleutel-van-minstens-32-tekens
 ```
 
-De maandrun lokaal starten: open `http://localhost:8787/__scheduled?cron=0+8+1-3+*+*`.
+De maandrun lokaal starten: open `http://localhost:8787/__scheduled?cron=0+8+*+*+*`.

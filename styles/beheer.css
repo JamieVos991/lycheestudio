@@ -632,7 +632,7 @@ input[type="checkbox"] {
   gap: var(--space-md);
 }
 
-.formulier .formulier-vink {
+:is(#login-form, .formulier) p.formulier-vink {
   flex-direction: row;
   align-items: center;
   gap: var(--space-xs);
@@ -653,5 +653,88 @@ input[type="checkbox"] {
   [data-verwijder] {
     margin-left: auto;
     color: var(--color-error);
+  }
+}
+
+.formulier-uitleg {
+  margin-top: calc(-1 * var(--space-xs));
+}
+
+.formulier-rij-postcode {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+}
+
+/* factuurregels: omschrijving, bedrag en een knop om de regel weg te halen */
+.regels {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+
+  legend {
+    margin-bottom: var(--space-2xs);
+    padding: 0;
+    font-size: var(--text-sm);
+    font-weight: 500;
+    color: var(--color-ink-2);
+  }
+
+  > .knop-tekst {
+    align-self: start;
+    padding-left: 0;
+  }
+}
+
+.regels-kop,
+.regel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 8rem 3.5rem;
+  gap: var(--space-xs);
+  align-items: center;
+}
+
+.regels-kop {
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+
+  span:last-child {
+    grid-column: 2;
+  }
+}
+
+.regels-lijst {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.regel input {
+  width: 100%;
+  min-width: 0;
+}
+
+.regel-euro {
+  position: relative;
+  display: block;
+
+  span {
+    position: absolute;
+    left: var(--space-sm);
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--color-muted);
+    pointer-events: none;
+  }
+
+  .regel-bedrag {
+    padding-left: calc(var(--space-sm) + 1.1em);
+    text-align: right;
+    font-variant-numeric: tabular-nums;
   }
 }

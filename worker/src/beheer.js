@@ -7,10 +7,11 @@
 //   POST /admin/kosten/verwijder vaste kosten verwijderen
 import { Afwijzing } from "./afwijzing.js";
 import { sessie } from "./admin.js";
-import { klantUitRij, ontbrekend } from "./facturen.js";
+import { klantUitRij, ontbrekend, factuurdagIn } from "./facturen.js";
 import { vandaag, plusDagen, opDag } from "./tijd.js";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const DATUM = /^\d{4}-\d{2}-\d{2}$/;
 const VENSTER = 60; // dagen vooruit in de agenda
 
 const tekst = (waarde, max, melding) => {
@@ -59,6 +60,25 @@ function afschrijvingen(kost, van, tot) {
 	return datums.filter((d) => d >= van && d <= tot);
 }
 
+// de eerstvolgende factuurdatum van een klant die nog niet verstuurd is
+function volgendeFactuur(klant, nu, verstuurd) {
+	const start = klant.vanaf > nu ? klant.vanaf : nu;
+	const [jaar, maand] = start.split("-").map(Number);
+	for (let i = 0; i < 14; i++) {
+		const m = ((maand - 1 + i) % 12) + 1;
+		const j = jaar + Math.floor((maand - 1 + i) / 12);
+		const datum = factuurdagIn(klant, `${j}-${String(m).padStart(2, "0")}-01`);
+		if (datum < klant.vanaf || verstuurd.has(`${klant.id}|${datum.slice(0, 7)}`)) continue;
+		return datum < nu ? nu : datum; // deze maand nog niet gelukt: de volgende run
+	}
+	return null;
+}
+
+const totaalVan = (klant) => {
+	const ex = klant.regels.reduce((som, r) => som + Math.round(r.bedrag * 100), 0);
+	return ex + Math.round((ex * klant.btw) / 100);
+};
+
 async function overzicht(request, env) {
 	await sessie(request, env);
 	const [klanten, facturen, kosten, koers] = await Promise.all([
@@ -70,6 +90,12 @@ async function overzicht(request, env) {
 
 	const nu = vandaag();
 	const tot = plusDagen(nu, VENSTER);
+	const verstuurd = new Set(facturen.results.map((f) => `${f.klant_id}|${f.maand}`));
+	const klantenLijst = klanten.results.map(klantUitRij).map((k) => ({
+		...k,
+		totaal: totaalVan(k),
+		volgende: k.actief ? volgendeFactuur(k, nu, verstuurd) : null,
+	}));
 	const inEuro = (k) => (k.valuta === "USD" ? (koers ? Math.round(k.bedrag * koers) : null) : k.bedrag);
 
 	const agenda = [
@@ -77,6 +103,9 @@ async function overzicht(request, env) {
 		...facturen.results
 			.filter((f) => !f.betaald_op && f.vervaldatum <= tot)
 			.map((f) => ({ datum: f.vervaldatum, soort: "klant", titel: `${f.klant_naam} betaalt ${f.nummer}`, bedrag: f.totaal, teLaat: f.vervaldatum < nu })),
+		...klantenLijst
+			.filter((k) => k.volgende && k.volgende <= tot)
+			.map((k) => ({ datum: k.volgende, soort: "factuur", titel: `Factuur naar ${k.naam}`, bedrag: k.totaal })),
 		...belastingDeadlines(Number(nu.slice(0, 4)))
 			.filter((b) => b.datum >= nu && b.datum <= tot)
 			.map((b) => ({ ...b, soort: "belasting" })),
@@ -97,7 +126,7 @@ async function overzicht(request, env) {
 		ontbrekend: ontbrekend(env),
 		agenda,
 		facturen: facturen.results,
-		klanten: klanten.results.map(klantUitRij),
+		klanten: klantenLijst,
 		kosten: kosten.results.map((k) => ({ ...k, actief: k.actief === 1 })),
 		kostenPerMaand: perMaand.includes(null) ? null : Math.round(perMaand.reduce((a, b) => a + b, 0)),
 		koers,
@@ -119,17 +148,27 @@ async function bewaarKlant(request, env) {
 	}));
 	if (!regels.length || regels.some((r) => r.omschrijving === "")) throw new Afwijzing(422, "Geef minstens één factuurregel met omschrijving en bedrag");
 
+	const vanaf = String(invoer.vanaf ?? "");
+	if (!DATUM.test(vanaf) || Number.isNaN(Date.parse(vanaf))) throw new Afwijzing(422, "Kies de datum van de eerste factuur");
 	const id = typeof invoer.id === "string" && invoer.id ? invoer.id : crypto.randomUUID();
 	await env.DB.prepare(
-		`INSERT INTO klanten (id, naam, contactpersoon, email, adres, btw, regels, actief) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
-		 ON CONFLICT (id) DO UPDATE SET naam = ?2, contactpersoon = ?3, email = ?4, adres = ?5, btw = ?6, regels = ?7, actief = ?8`,
+		`INSERT INTO klanten (id, naam, contactpersoon, email, straat, postcode, plaats, vanaf, btw, regels, actief)
+		 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+		 ON CONFLICT (id) DO UPDATE SET naam = ?2, contactpersoon = ?3, email = ?4, straat = ?5, postcode = ?6, plaats = ?7,
+		 vanaf = ?8, btw = ?9, regels = ?10, actief = ?11`,
 	)
 		.bind(
 			id,
 			naam,
 			tekst(invoer.contactpersoon, 120, "Contactpersoon is te lang"),
 			email,
-			tekst(invoer.adres, 300, "Adres is te lang"),
+			tekst(invoer.straat, 120, "Straat is te lang"),
+			// Nederlandse postcode altijd als 1742 HC
+			tekst(invoer.postcode, 12, "Postcode is te lang")
+				.toUpperCase()
+				.replace(/^(\d{4})\s*([A-Z]{2})$/, "$1 $2"),
+			tekst(invoer.plaats, 80, "Plaats is te lang"),
+			vanaf,
 			btw,
 			JSON.stringify(regels),
 			invoer.actief === false ? 0 : 1,

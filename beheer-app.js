@@ -21,8 +21,8 @@ const maandNaam = (jjjjmm) =>
 	new Intl.DateTimeFormat("nl-NL", { month: "long", year: "numeric", timeZone: "UTC" }).format(alsDatum(`${jjjjmm}-15`));
 const weekdag = (iso) => new Intl.DateTimeFormat("nl-NL", { weekday: "long", timeZone: "UTC" }).format(alsDatum(iso));
 
-const bedragTekst = (getal) => String(getal).replace(".", ",");
-const SOORT = { klant: "Klant betaalt", belasting: "Belastingdienst", kosten: "Afschrijving" };
+const bedragTekst = (getal) => getal.toFixed(2).replace(".", ",");
+const SOORT = { factuur: "Gaat automatisch de deur uit", klant: "Klant betaalt", belasting: "Belastingdienst", kosten: "Afschrijving" };
 
 export async function start(pagina, api) {
 	let gegevens;
@@ -103,7 +103,9 @@ export async function start(pagina, api) {
 		const doos = $("[data-facturen]");
 		if (!gegevens.facturen.length) {
 			doos.innerHTML = `<p class="leeg">Nog geen facturen. ${
-				gegevens.klanten.some((k) => k.actief) ? "De eerste gaan op de 1e van volgende maand de deur uit." : "Voeg eerst een klant toe."
+				gegevens.klanten.some((k) => k.volgende)
+					? `De eerste gaat op ${datumMetJaar(gegevens.klanten.map((k) => k.volgende).filter(Boolean).sort()[0])} de deur uit.`
+					: "Voeg eerst een klant toe."
 			}</p>`;
 			return;
 		}
@@ -128,22 +130,21 @@ export async function start(pagina, api) {
 	function tekenKlanten() {
 		const doos = $("[data-klanten]");
 		if (!gegevens.klanten.length) {
-			doos.innerHTML = `<p class="leeg">Nog geen klanten. Een klant die je toevoegt, krijgt vanaf de 1e van volgende maand elke maand een factuur.</p>`;
+			doos.innerHTML = `<p class="leeg">Nog geen klanten. Een klant die je toevoegt, krijgt vanaf de datum die je kiest elke maand een factuur.</p>`;
 			return;
 		}
 		doos.innerHTML = `<div class="tabel-schuif"><table class="tabel">
-			<thead><tr><th scope="col">Klant</th><th scope="col">Factuur naar</th><th scope="col" class="getal">Per maand, incl. btw</th><th scope="col">Status</th><th scope="col"><span class="verborgen">Acties</span></th></tr></thead>
+			<thead><tr><th scope="col">Klant</th><th scope="col">Factuur naar</th><th scope="col" class="getal">Per maand, incl. btw</th><th scope="col">Volgende factuur</th><th scope="col"><span class="verborgen">Acties</span></th></tr></thead>
 			<tbody>${gegevens.klanten
-				.map((k) => {
-					const ex = k.regels.reduce((som, r) => som + Math.round(r.bedrag * 100), 0);
-					return `<tr>
+				.map(
+					(k) => `<tr${k.actief ? "" : " data-uit"}>
 						<td>${ontsnap(k.naam)}</td>
 						<td>${ontsnap(k.email)}</td>
-						<td class="getal">${geld(ex + Math.round((ex * k.btw) / 100))}</td>
-						<td>${k.actief ? "Actief" : "Gepauzeerd"}</td>
+						<td class="getal">${geld(k.totaal)}</td>
+						<td>${k.actief ? (k.volgende ? datumMetJaar(k.volgende) : "") : "Gepauzeerd"}</td>
 						<td class="actie"><button type="button" class="knop-tekst" data-wijzig-klant="${ontsnap(k.id)}">Wijzigen<span class="verborgen"> ${ontsnap(k.naam)}</span></button></td>
-					</tr>`;
-				})
+					</tr>`,
+				)
 				.join("")}</tbody></table></div>`;
 	}
 
@@ -243,26 +244,85 @@ export async function start(pagina, api) {
 		return open;
 	}
 
-	const openKlant = venster("klant-venster", "/admin/klant", "/admin/klant/verwijder", (form) => ({
-		id: form.sleutel.value,
-		naam: form.naam.value,
-		contactpersoon: form.contactpersoon.value,
-		email: form.email.value,
-		adres: form.adres.value,
-		btw: Number(form.btw.value),
-		actief: form.actief.checked,
-		regels: form.regels.value
-			.split("\n")
-			.filter((r) => r.trim())
-			.map((regel) => {
-				const deel = regel.lastIndexOf("=");
-				if (deel === -1) {
-					form.regels.setAttribute("aria-invalid", "true");
-					throw new Error(`Zet een = tussen omschrijving en bedrag: "${regel.trim()}"`);
-				}
-				return { omschrijving: regel.slice(0, deel).trim(), bedrag: regel.slice(deel + 1).trim() };
-			}),
-	}));
+	// factuurregels: per regel een vak voor de omschrijving en een voor het bedrag
+	const regelLijst = document.querySelector("[data-regels]");
+	function nummerRegels() {
+		const regels = [...regelLijst.children];
+		regels.forEach((li, i) => {
+			li.querySelector(".regel-omschrijving").setAttribute("aria-label", `Omschrijving regel ${i + 1}`);
+			li.querySelector(".regel-bedrag").setAttribute("aria-label", `Bedrag regel ${i + 1}, zonder btw`);
+			li.querySelector("[data-regel-weg]").hidden = regels.length === 1;
+		});
+	}
+	function regelErbij(omschrijving = "", bedrag = "") {
+		const li = document.createElement("li");
+		li.className = "regel";
+		li.innerHTML = `<input class="regel-omschrijving" autocomplete="off" placeholder="Hosting en onderhoud" />
+			<span class="regel-euro"><span aria-hidden="true">€</span><input class="regel-bedrag" inputmode="decimal" autocomplete="off" placeholder="49,95" /></span>
+			<button type="button" class="knop-tekst" data-regel-weg>Weg</button>`;
+		li.querySelector(".regel-omschrijving").value = omschrijving;
+		li.querySelector(".regel-bedrag").value = bedrag;
+		regelLijst.append(li);
+		nummerRegels();
+		return li;
+	}
+	document.querySelector("[data-regel-erbij]").addEventListener("click", () => regelErbij().querySelector("input").focus());
+	regelLijst.addEventListener("click", (e) => {
+		if (!e.target.closest("[data-regel-weg]")) return;
+		const li = e.target.closest("li");
+		(li.previousElementSibling ?? li.nextElementSibling)?.querySelector("input").focus();
+		li.remove();
+		nummerRegels();
+	});
+
+	function leesRegels() {
+		const regels = [];
+		for (const li of regelLijst.children) {
+			const omschrijving = li.querySelector(".regel-omschrijving");
+			const bedrag = li.querySelector(".regel-bedrag");
+			if (!omschrijving.value.trim() && !bedrag.value.trim()) continue;
+			const leeg = !omschrijving.value.trim() ? omschrijving : !bedrag.value.trim() ? bedrag : null;
+			if (leeg) {
+				leeg.setAttribute("aria-invalid", "true");
+				leeg.focus();
+				throw new Error("Vul bij elke regel een omschrijving en een bedrag in");
+			}
+			regels.push({ omschrijving: omschrijving.value, bedrag: bedrag.value });
+		}
+		if (!regels.length) {
+			regelLijst.querySelector("input").focus();
+			throw new Error("Geef minstens één factuurregel");
+		}
+		return regels;
+	}
+
+	const openKlant = venster("klant-venster", "/admin/klant", "/admin/klant/verwijder", (form) => {
+		for (const veld of form.querySelectorAll("[aria-invalid]")) veld.removeAttribute("aria-invalid");
+		if (!form.vanaf.value) {
+			form.vanaf.setAttribute("aria-invalid", "true");
+			form.vanaf.focus();
+			throw new Error("Kies de datum van de eerste factuur");
+		}
+		return {
+			id: form.sleutel.value,
+			naam: form.naam.value,
+			contactpersoon: form.contactpersoon.value,
+			email: form.email.value,
+			straat: form.straat.value,
+			postcode: form.postcode.value,
+			plaats: form.plaats.value,
+			vanaf: form.vanaf.value,
+			btw: Number(form.btw.value),
+			actief: form.actief.checked,
+			regels: leesRegels(),
+		};
+	});
+
+	// standaard de 1e van volgende maand
+	const eersteVanVolgendeMaand = () => {
+		const [j, m] = gegevens.vandaag.split("-").map(Number);
+		return m === 12 ? `${j + 1}-01-01` : `${j}-${String(m + 1).padStart(2, "0")}-01`;
+	};
 
 	const kostenForm = document.querySelector('[data-formulier="kosten"]');
 	kostenForm.maand.innerHTML = MAANDEN.map((m, i) => `<option value="${i + 1}">${m}</option>`).join("");
@@ -283,7 +343,12 @@ export async function start(pagina, api) {
 	pagina.addEventListener("click", (e) => {
 		const knop = e.target.closest("button");
 		if (!knop) return;
-		if (knop.dataset.nieuw === "klant") openKlant();
+		if (knop.dataset.nieuw === "klant")
+			openKlant((form) => {
+				form.vanaf.value = eersteVanVolgendeMaand();
+				regelLijst.replaceChildren();
+				regelErbij();
+			});
 		if (knop.dataset.nieuw === "kosten")
 			openKosten((form) => {
 				form.dag.value = new Date().getDate();
@@ -296,9 +361,13 @@ export async function start(pagina, api) {
 				form.naam.value = k.naam;
 				form.contactpersoon.value = k.contactpersoon;
 				form.email.value = k.email;
-				form.adres.value = k.adres.join("\n");
+				form.straat.value = k.straat;
+				form.postcode.value = k.postcode;
+				form.plaats.value = k.plaats;
+				form.vanaf.value = k.vanaf;
 				form.btw.value = String(k.btw);
-				form.regels.value = k.regels.map((r) => `${r.omschrijving} = ${bedragTekst(r.bedrag)}`).join("\n");
+				regelLijst.replaceChildren();
+				for (const r of k.regels) regelErbij(r.omschrijving, bedragTekst(r.bedrag));
 				form.actief.checked = k.actief;
 			});
 		}
