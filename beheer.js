@@ -65,18 +65,33 @@ async function loginPagina(form) {
 async function adminPagina(pagina) {
 	const token = leesToken();
 	if (!token) return location.replace("/login.html");
+	const uitloggen = () => {
+		sessionStorage.removeItem(OPSLAG);
+		location.replace("/login.html");
+	};
 	try {
 		const { gebruiker } = await huidigeSessie(token);
 		pagina.querySelector("[data-gebruiker]").textContent = gebruiker;
-		pagina.hidden = false;
 	} catch {
-		sessionStorage.removeItem(OPSLAG);
-		return location.replace("/login.html");
+		return uitloggen();
 	}
-	pagina.querySelector("[data-uitloggen]").addEventListener("click", () => {
-		sessionStorage.removeItem(OPSLAG);
-		location.replace("/login.html");
-	});
+	pagina.querySelector("[data-uitloggen]").addEventListener("click", uitloggen);
+
+	// elke aanvraag met het token; een verlopen sessie stuurt terug naar de loginpagina
+	const api = async (pad, gegevens) => {
+		try {
+			return await vraag(pad, {
+				method: gegevens ? "POST" : "GET",
+				headers: { Authorization: `Bearer ${token}`, ...(gegevens && { "Content-Type": "application/json" }) },
+				body: gegevens && JSON.stringify(gegevens),
+			});
+		} catch (fout) {
+			if (fout.status === 401) uitloggen();
+			throw fout;
+		}
+	};
+	const { start } = await import("./beheer-app.js");
+	await start(pagina, api);
 }
 
 const loginForm = document.querySelector("#login-form");

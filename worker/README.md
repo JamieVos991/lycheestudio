@@ -1,7 +1,8 @@
-# Mail-API (Cloudflare Worker)
+# Mail-API en beheer (Cloudflare Worker)
 
-Verstuurt het contactformulier via Resend. Vervangt Formspree. Het formulier in
-`index.html` en `en/index.html` post naar het `/contact`-adres van deze Worker.
+Verstuurt het contactformulier via Resend (vervangt Formspree), regelt het inloggen voor
+`/admin.html` en verstuurt elke maand automatisch de facturen. Klanten, facturen en vaste
+kosten staan in een Cloudflare D1-database.
 
 ## Eerste keer instellen
 
@@ -31,6 +32,28 @@ npx wrangler deploy
 
 Een nieuwe `SESSIE_SLEUTEL` logt iedereen meteen uit.
 
+## Facturen en vaste kosten
+
+Eenmalig, vanuit deze map:
+
+1. Verifieer dat `facturen@lychees.studio` mag versturen (zelfde domein in Resend, dus dat werkt al).
+2. Maak de database en zet het `database_id` dat je terugkrijgt in `wrangler.toml`:
+
+   ```sh
+   npm install
+   npx wrangler d1 create lychees-beheer
+   npx wrangler d1 execute lychees-beheer --remote --file schema.sql
+   ```
+
+3. Vul in `wrangler.toml` de bedrijfsgegevens in die nog op `VUL IN` staan (adres, btw-id, IBAN).
+   Zolang er één op `VUL IN` staat, verstuurt de Worker geen facturen en zie je een melding in de admin.
+4. `npx wrangler deploy`
+
+Daarna voeg je klanten toe in de admin. Op de 1e van elke maand om 08:00 UTC krijgt elke actieve
+klant een factuur met PDF, met een kopie (BCC) naar `ONTVANGER`. Mislukt er een, dan krijg je een
+mail en probeert de Worker het de 2e en 3e opnieuw, met hetzelfde factuurnummer.
+Betaalde facturen vink je zelf af onder Facturen.
+
 ## Formulier omzetten
 
 Zet in `index.html` en `en/index.html`:
@@ -50,8 +73,11 @@ npx wrangler dev --var RESEND_API_KEY:nep --var TURNSTILE_SECRET:1x0000000000000
 
 De controles werken dan, alleen het echte versturen mislukt.
 
-Voor de loginpagina met `npm run dev` erbij:
+Voor de login- en adminpagina met `npm run dev` erbij (eerst de lokale database aanmaken):
 
 ```sh
-npx wrangler dev --var EXTRA_HERKOMST:http://localhost:5173 --var ADMIN_WACHTWOORD:test --var SESSIE_SLEUTEL:een-lokale-sleutel-van-minstens-32-tekens
+npx wrangler d1 execute lychees-beheer --local --file schema.sql
+npx wrangler dev --test-scheduled --var EXTRA_HERKOMST:http://localhost:5173 --var ADMIN_WACHTWOORD:test --var SESSIE_SLEUTEL:een-lokale-sleutel-van-minstens-32-tekens
 ```
+
+De maandrun lokaal starten: open `http://localhost:8787/__scheduled?cron=0+8+1-3+*+*`.

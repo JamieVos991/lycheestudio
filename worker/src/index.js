@@ -2,12 +2,16 @@
 //   POST /contact       contactformulier, mail naar ONTVANGER
 //   POST /login         inloggen voor de beheerpagina (zie admin.js)
 //   GET  /admin/sessie  controleert of een beheerder ingelogd is
+//   /admin/...          klanten, facturen en vaste kosten (zie beheer.js)
+// Daarnaast verstuurt de cron (scheduled) elke maand de facturen (zie facturen.js).
 // Het formulier post dezelfde velden als naar Formspree (FormData), en fouten hebben
 // dezelfde vorm ({ errors: [{ message }] }), dus main.js hoeft daarvoor niet te veranderen.
 // De sleutels staan als geheim in Cloudflare (RESEND_API_KEY, TURNSTILE_SECRET,
 // ADMIN_WACHTWOORD, SESSIE_SLEUTEL), niet in de code.
 import { Afwijzing } from "./afwijzing.js";
 import { inloggen, sessie } from "./admin.js";
+import { BEHEER_ROUTES } from "./beheer.js";
+import { maandrun } from "./facturen.js";
 
 const HERKOMST = ["https://lychees.studio", "https://www.lychees.studio"];
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -97,6 +101,7 @@ const ROUTES = {
 	},
 	"POST /login": inloggen,
 	"GET /admin/sessie": sessie,
+	...BEHEER_ROUTES,
 };
 
 export default {
@@ -127,7 +132,12 @@ export default {
 		} catch (fout) {
 			if (fout instanceof Afwijzing) return antwoord(fout.status, fout.message, herkomst);
 			console.error(fout);
-			return antwoord(500, "Versturen mislukt", herkomst);
+			return antwoord(500, "Er ging iets mis, probeer het opnieuw", herkomst);
 		}
+	},
+
+	// facturen van deze maand, zie [triggers] in wrangler.toml
+	async scheduled(controller, env, ctx) {
+		ctx.waitUntil(maandrun(env));
 	},
 };

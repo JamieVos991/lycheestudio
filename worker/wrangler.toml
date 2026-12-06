@@ -8,6 +8,16 @@ compatibility_date = "2026-10-01"
 AFZENDER = "hallo@lychees.studio" # eigen domein, geverifieerd in Resend
 ONTVANGER = "hallo@lychees.studio" # hier komen de berichten binnen
 ADMIN_GEBRUIKER = "hallo@lychees.studio" # inlognaam voor lychees.studio/admin
+AFZENDER_FACTUREN = "hallo@lychees.studio"
+BETAALTERMIJN = "14" # dagen
+
+# bedrijfsgegevens op de factuur; zolang er "VUL IN" staat, worden er geen facturen verstuurd
+BEDRIJF_NAAM = "Lychees Studio"
+BEDRIJF_ADRES = "Tolkerwerf 10\n1742 HC Schagen" # adresregels gescheiden door \n, bijv. "Straat 1\n1234 AB Plaats"
+BEDRIJF_EMAIL = "hallo@lychees.studio"
+BEDRIJF_KVK = "42055333"
+BEDRIJF_BTW = "NL005459908B34" # btw-id, NL...B01
+BEDRIJF_IBAN = "NL54 INGB 0119 1755 76"
 
 # limiet tegen spam
 [[ratelimits]]
@@ -20,3 +30,14 @@ simple = { limit = 3, period = 60 }
 name = "LIMIET_LOGIN"
 namespace_id = "2002"
 simple = { limit = 5, period = 60 }
+
+# klanten, facturen en vaste kosten van de beheerpagina
+# database_id komt uit: npx wrangler d1 create lychees-beheer
+[[d1_databases]]
+binding = "DB"
+database_name = "lychees-beheer"
+database_id = "d3f03b98-b3e9-4a7b-9996-5f9001510bce"
+
+# facturen versturen op de 1e van de maand, 08:00 UTC; de 2e en 3e alleen wat nog mislukt was
+[triggers]
+crons = ["0 8 1-3 * *"]

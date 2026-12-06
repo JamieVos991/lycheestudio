@@ -1,0 +1,324 @@
+// De beheerpagina zelf: agenda, facturen, klanten en vaste kosten.
+// Alle gegevens komen uit de Worker (worker/src/beheer.js); deze module tekent ze alleen.
+
+const TABS = ["agenda", "facturen", "klanten", "kosten"];
+const MAANDEN = Array.from({ length: 12 }, (_, i) =>
+	new Intl.DateTimeFormat("nl-NL", { month: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2026, i, 15))),
+);
+
+const ontsnap = (tekst) =>
+	String(tekst ?? "").replace(/[&<>"']/g, (t) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[t]);
+
+const geld = (centen, valuta = "EUR") =>
+	new Intl.NumberFormat("nl-NL", { style: "currency", currency: valuta }).format(centen / 100);
+
+const alsDatum = (iso) => new Date(`${iso}T12:00:00Z`);
+const datumKort = (iso) =>
+	new Intl.DateTimeFormat("nl-NL", { day: "numeric", month: "short", timeZone: "UTC" }).format(alsDatum(iso));
+const datumMetJaar = (iso) =>
+	new Intl.DateTimeFormat("nl-NL", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(alsDatum(iso));
+const maandNaam = (jjjjmm) =>
+	new Intl.DateTimeFormat("nl-NL", { month: "long", year: "numeric", timeZone: "UTC" }).format(alsDatum(`${jjjjmm}-15`));
+const weekdag = (iso) => new Intl.DateTimeFormat("nl-NL", { weekday: "long", timeZone: "UTC" }).format(alsDatum(iso));
+
+const bedragTekst = (getal) => String(getal).replace(".", ",");
+const SOORT = { klant: "Klant betaalt", belasting: "Belastingdienst", kosten: "Afschrijving" };
+
+export async function start(pagina, api) {
+	let gegevens;
+	const $ = (kiezer) => pagina.querySelector(kiezer);
+	const fout = $("[data-fout]");
+
+	// ---- tabbladen, onthouden in de URL ----
+	function toonTab() {
+		const tab = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "agenda";
+		for (const naam of TABS) {
+			document.getElementById(naam).hidden = naam !== tab;
+			const link = pagina.querySelector(`.app-tabs a[href="#${naam}"]`);
+			if (naam === tab) link.setAttribute("aria-current", "page");
+			else link.removeAttribute("aria-current");
+		}
+	}
+	addEventListener("hashchange", () => {
+		toonTab();
+		scrollTo(0, 0);
+	});
+
+	// ---- gegevens ----
+	async function laad() {
+		pagina.setAttribute("aria-busy", "true");
+		try {
+			gegevens = await api("/admin/overzicht");
+			fout.hidden = true;
+			teken();
+		} catch (e) {
+			fout.textContent = `Laden mislukt: ${e.message}`;
+			fout.hidden = false;
+		} finally {
+			pagina.removeAttribute("aria-busy");
+		}
+	}
+
+	function teken() {
+		const { ontbrekend } = gegevens;
+		const waarschuwing = $("[data-ontbrekend]");
+		waarschuwing.hidden = ontbrekend.length === 0;
+		waarschuwing.textContent = `Er gaan nog geen facturen de deur uit: vul ${ontbrekend.join(", ")} in bij de bedrijfsgegevens in worker/wrangler.toml.`;
+		tekenAgenda();
+		tekenFacturen();
+		tekenKlanten();
+		tekenKosten();
+	}
+
+	function perMaandTekst() {
+		return gegevens.kostenPerMaand === null ? "Koers niet beschikbaar" : geld(gegevens.kostenPerMaand);
+	}
+
+	function tekenAgenda() {
+		const open = gegevens.facturen.filter((f) => !f.betaald_op).reduce((som, f) => som + f.totaal, 0);
+		$("[data-openstaand]").textContent = geld(open);
+		$("[data-kosten-maand]").textContent = perMaandTekst();
+
+		const lijst = $("[data-agenda]");
+		if (!gegevens.agenda.length) {
+			lijst.innerHTML = `<li class="leeg">Niets in de komende 60 dagen.</li>`;
+			return;
+		}
+		lijst.innerHTML = gegevens.agenda
+			.map((p) => {
+				const vandaag = p.datum === gegevens.vandaag;
+				return `<li class="agenda-punt" data-soort="${p.soort}"${p.teLaat ? ' data-te-laat' : ""}>
+					<time datetime="${p.datum}"><span class="agenda-dag">${datumKort(p.datum)}</span><span class="agenda-weekdag">${vandaag ? "vandaag" : weekdag(p.datum)}</span></time>
+					<div class="agenda-wat">
+						<p class="agenda-titel">${ontsnap(p.titel)}</p>
+						<p class="agenda-soort">${p.teLaat ? "Te laat, vervallen op " + datumMetJaar(p.datum) : SOORT[p.soort]}</p>
+					</div>
+					<p class="agenda-bedrag">${p.bedrag != null ? (p.soort === "kosten" ? "− " : "") + geld(p.bedrag, p.valuta) : ""}</p>
+				</li>`;
+			})
+			.join("");
+	}
+
+	function tekenFacturen() {
+		const doos = $("[data-facturen]");
+		if (!gegevens.facturen.length) {
+			doos.innerHTML = `<p class="leeg">Nog geen facturen. ${
+				gegevens.klanten.some((k) => k.actief) ? "De eerste gaan op de 1e van volgende maand de deur uit." : "Voeg eerst een klant toe."
+			}</p>`;
+			return;
+		}
+		doos.innerHTML = `<div class="tabel-schuif"><table class="tabel">
+			<thead><tr><th scope="col">Nummer</th><th scope="col">Klant</th><th scope="col">Maand</th><th scope="col" class="getal">Totaal</th><th scope="col">Vervalt</th><th scope="col">Betaald</th></tr></thead>
+			<tbody>${gegevens.facturen
+				.map((f) => {
+					const teLaat = !f.betaald_op && f.vervaldatum < gegevens.vandaag;
+					return `<tr${teLaat ? " data-te-laat" : ""}>
+						<td>${ontsnap(f.nummer)}</td>
+						<td>${ontsnap(f.klant_naam)}</td>
+						<td>${maandNaam(f.maand)}</td>
+						<td class="getal">${geld(f.totaal)}</td>
+						<td>${datumMetJaar(f.vervaldatum)}${teLaat ? ' <span class="label-fout">te laat</span>' : ""}</td>
+						<td><label class="vink"><input type="checkbox" aria-label="Factuur ${ontsnap(f.nummer)} betaald" data-betaald="${ontsnap(f.nummer)}"${f.betaald_op ? " checked" : ""} />
+							<span>${f.betaald_op ? datumMetJaar(f.betaald_op) : "Nee"}</span></label></td>
+					</tr>`;
+				})
+				.join("")}</tbody></table></div>`;
+	}
+
+	function tekenKlanten() {
+		const doos = $("[data-klanten]");
+		if (!gegevens.klanten.length) {
+			doos.innerHTML = `<p class="leeg">Nog geen klanten. Een klant die je toevoegt, krijgt vanaf de 1e van volgende maand elke maand een factuur.</p>`;
+			return;
+		}
+		doos.innerHTML = `<div class="tabel-schuif"><table class="tabel">
+			<thead><tr><th scope="col">Klant</th><th scope="col">Factuur naar</th><th scope="col" class="getal">Per maand, incl. btw</th><th scope="col">Status</th><th scope="col"><span class="verborgen">Acties</span></th></tr></thead>
+			<tbody>${gegevens.klanten
+				.map((k) => {
+					const ex = k.regels.reduce((som, r) => som + Math.round(r.bedrag * 100), 0);
+					return `<tr>
+						<td>${ontsnap(k.naam)}</td>
+						<td>${ontsnap(k.email)}</td>
+						<td class="getal">${geld(ex + Math.round((ex * k.btw) / 100))}</td>
+						<td>${k.actief ? "Actief" : "Gepauzeerd"}</td>
+						<td class="actie"><button type="button" class="knop-tekst" data-wijzig-klant="${ontsnap(k.id)}">Wijzigen<span class="verborgen"> ${ontsnap(k.naam)}</span></button></td>
+					</tr>`;
+				})
+				.join("")}</tbody></table></div>`;
+	}
+
+	function tekenKosten() {
+		const doos = $("[data-kosten]");
+		if (!gegevens.kosten.length) {
+			doos.innerHTML = `<p class="leeg">Nog geen vaste kosten. Voeg je abonnementen toe, zoals Claude, je domein of je hosting.</p>`;
+			return;
+		}
+		const koers = gegevens.koers;
+		doos.innerHTML = `<div class="tabel-schuif"><table class="tabel">
+			<thead><tr><th scope="col">Product</th><th scope="col" class="getal">Bedrag</th><th scope="col">Afschrijving</th><th scope="col" class="getal">Per maand in euro</th><th scope="col"><span class="verborgen">Acties</span></th></tr></thead>
+			<tbody>${gegevens.kosten
+				.map((k) => {
+					const euro = k.valuta === "USD" ? (koers ? k.bedrag * koers : null) : k.bedrag;
+					const maand = euro === null ? null : k.periode === "jaar" ? euro / 12 : euro;
+					return `<tr${k.actief ? "" : " data-uit"}>
+						<td>${ontsnap(k.naam)}${k.actief ? "" : ' <span class="label-stil">gestopt</span>'}</td>
+						<td class="getal">${geld(k.bedrag, k.valuta)}</td>
+						<td>${k.periode === "jaar" ? `Elk jaar op ${k.dag} ${MAANDEN[k.maand - 1]}` : `Elke maand op de ${k.dag}e`}</td>
+						<td class="getal">${!k.actief ? "" : maand === null ? "Onbekend" : geld(Math.round(maand))}</td>
+						<td class="actie"><button type="button" class="knop-tekst" data-wijzig-kosten="${k.id}">Wijzigen<span class="verborgen"> ${ontsnap(k.naam)}</span></button></td>
+					</tr>`;
+				})
+				.join("")}</tbody>
+			<tfoot><tr><th scope="row" colspan="3">Totaal per maand</th><td class="getal">${perMaandTekst()}</td><td></td></tr></tfoot>
+			</table></div>
+			${gegevens.kosten.some((k) => k.valuta === "USD") && koers ? `<p class="voetnoot">Dollars omgerekend tegen de ECB-koers van vandaag: 1 dollar is ${new Intl.NumberFormat("nl-NL", { maximumFractionDigits: 4 }).format(koers)} euro.</p>` : ""}`;
+	}
+
+	// ---- betaald afvinken ----
+	$("[data-facturen]").addEventListener("change", async (e) => {
+		const vak = e.target.closest("[data-betaald]");
+		if (!vak) return;
+		vak.disabled = true;
+		try {
+			await api("/admin/factuur/betaald", { nummer: vak.dataset.betaald, betaald: vak.checked });
+			await laad();
+		} catch (err) {
+			vak.checked = !vak.checked;
+			vak.disabled = false;
+			fout.textContent = err.message;
+			fout.hidden = false;
+		}
+	});
+
+	// ---- vensters met formulieren ----
+	function venster(id, pad, verwijderPad, naarInvoer) {
+		const dialoog = document.getElementById(id);
+		const form = dialoog.querySelector("form");
+		const melding = form.querySelector("output");
+		const opslaan = form.querySelector('[type="submit"]');
+		const verwijder = form.querySelector("[data-verwijder]");
+
+		function open(vul) {
+			form.reset();
+			melding.textContent = "";
+			for (const veld of form.elements) veld.removeAttribute?.("aria-invalid");
+			vul?.(form);
+			verwijder.hidden = !form.sleutel.value;
+			dialoog.showModal();
+			form.querySelector("input:not([type=hidden])").focus();
+		}
+
+		async function bezig(knop, actie) {
+			melding.textContent = "";
+			for (const b of form.querySelectorAll("button")) b.disabled = true;
+			knop.setAttribute("aria-busy", "true");
+			try {
+				await actie();
+				dialoog.close();
+				await laad();
+			} catch (e) {
+				melding.textContent = e.message;
+			} finally {
+				for (const b of form.querySelectorAll("button")) b.disabled = false;
+				knop.removeAttribute("aria-busy");
+			}
+		}
+
+		form.addEventListener("submit", (e) => {
+			e.preventDefault();
+			let invoer;
+			try {
+				invoer = naarInvoer(form);
+			} catch (fout) {
+				melding.textContent = fout.message;
+				return;
+			}
+			bezig(opslaan, () => api(pad, invoer));
+		});
+		verwijder.addEventListener("click", () => {
+			if (!confirm("Weet je het zeker? Dit kan niet ongedaan worden.")) return;
+			bezig(verwijder, () => api(verwijderPad, { id: form.sleutel.value }));
+		});
+		form.querySelector("[data-sluit]").addEventListener("click", () => dialoog.close());
+		return open;
+	}
+
+	const openKlant = venster("klant-venster", "/admin/klant", "/admin/klant/verwijder", (form) => ({
+		id: form.sleutel.value,
+		naam: form.naam.value,
+		contactpersoon: form.contactpersoon.value,
+		email: form.email.value,
+		adres: form.adres.value,
+		btw: Number(form.btw.value),
+		actief: form.actief.checked,
+		regels: form.regels.value
+			.split("\n")
+			.filter((r) => r.trim())
+			.map((regel) => {
+				const deel = regel.lastIndexOf("=");
+				if (deel === -1) {
+					form.regels.setAttribute("aria-invalid", "true");
+					throw new Error(`Zet een = tussen omschrijving en bedrag: "${regel.trim()}"`);
+				}
+				return { omschrijving: regel.slice(0, deel).trim(), bedrag: regel.slice(deel + 1).trim() };
+			}),
+	}));
+
+	const kostenForm = document.querySelector('[data-formulier="kosten"]');
+	kostenForm.maand.innerHTML = MAANDEN.map((m, i) => `<option value="${i + 1}">${m}</option>`).join("");
+	const toonJaar = () => (kostenForm.querySelector("[data-alleen-jaar]").hidden = kostenForm.periode.value !== "jaar");
+	kostenForm.periode.addEventListener("change", toonJaar);
+
+	const openKosten = venster("kosten-venster", "/admin/kosten", "/admin/kosten/verwijder", (form) => ({
+		id: form.sleutel.value,
+		naam: form.naam.value,
+		bedrag: form.bedrag.value,
+		valuta: form.valuta.value,
+		periode: form.periode.value,
+		dag: Number(form.dag.value),
+		maand: Number(form.maand.value),
+		actief: form.actief.checked,
+	}));
+
+	pagina.addEventListener("click", (e) => {
+		const knop = e.target.closest("button");
+		if (!knop) return;
+		if (knop.dataset.nieuw === "klant") openKlant();
+		if (knop.dataset.nieuw === "kosten")
+			openKosten((form) => {
+				form.dag.value = new Date().getDate();
+				toonJaar();
+			});
+		if (knop.dataset.wijzigKlant) {
+			const k = gegevens.klanten.find((k) => k.id === knop.dataset.wijzigKlant);
+			openKlant((form) => {
+				form.sleutel.value = k.id;
+				form.naam.value = k.naam;
+				form.contactpersoon.value = k.contactpersoon;
+				form.email.value = k.email;
+				form.adres.value = k.adres.join("\n");
+				form.btw.value = String(k.btw);
+				form.regels.value = k.regels.map((r) => `${r.omschrijving} = ${bedragTekst(r.bedrag)}`).join("\n");
+				form.actief.checked = k.actief;
+			});
+		}
+		if (knop.dataset.wijzigKosten) {
+			const k = gegevens.kosten.find((k) => String(k.id) === knop.dataset.wijzigKosten);
+			openKosten((form) => {
+				form.sleutel.value = k.id;
+				form.naam.value = k.naam;
+				form.bedrag.value = bedragTekst(k.bedrag / 100);
+				form.valuta.value = k.valuta;
+				form.periode.value = k.periode;
+				form.dag.value = k.dag;
+				form.maand.value = k.maand ?? 1;
+				form.actief.checked = k.actief;
+				toonJaar();
+			});
+		}
+	});
+
+	toonTab();
+	pagina.hidden = false;
+	await laad();
+}
