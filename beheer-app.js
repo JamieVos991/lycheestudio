@@ -22,6 +22,9 @@ const maandNaam = (jjjjmm) =>
 const weekdag = (iso) => new Intl.DateTimeFormat("nl-NL", { weekday: "long", timeZone: "UTC" }).format(alsDatum(iso));
 
 const bedragTekst = (getal) => getal.toFixed(2).replace(".", ",");
+// prullenbak (lucide trash-2), kleurt mee met de tekst
+const PRULLENBAK = `<svg class="icoon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>`;
+
 const SOORT = { factuur: "Gaat automatisch de deur uit", klant: "Klant betaalt", belasting: "Belastingdienst", kosten: "Afschrijving" };
 
 export async function start(pagina, api) {
@@ -121,8 +124,8 @@ export async function start(pagina, api) {
 						<td class="getal">${geld(f.totaal)}</td>
 						<td>${datumMetJaar(f.vervaldatum)}${teLaat ? ' <span class="label-fout">te laat</span>' : ""}</td>
 						<td><label class="vink"><input type="checkbox" aria-label="Factuur ${ontsnap(f.nummer)} betaald" data-betaald="${ontsnap(f.nummer)}"${f.betaald_op ? " checked" : ""} />
-							<span>${f.betaald_op ? datumMetJaar(f.betaald_op) : "Nee"}</span></label></td>
-						<td class="actie"><button type="button" class="knop-tekst knop-gevaar" data-verwijder-factuur="${ontsnap(f.nummer)}">Verwijderen<span class="verborgen"> factuur ${ontsnap(f.nummer)}</span></button></td>
+							${f.betaald_op ? `<span>${datumMetJaar(f.betaald_op)}</span>` : ""}</label></td>
+						<td class="actie"><button type="button" class="knop-icoon" title="Factuur verwijderen" data-verwijder-factuur="${ontsnap(f.nummer)}">${PRULLENBAK}<span class="verborgen">Factuur ${ontsnap(f.nummer)} verwijderen</span></button></td>
 					</tr>`;
 				})
 				.join("")}</tbody></table></div>`;

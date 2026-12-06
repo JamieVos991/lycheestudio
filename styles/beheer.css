@@ -747,3 +747,44 @@ input[type="checkbox"] {
 .knop-gevaar {
   color: var(--color-error);
 }
+
+/* knop met alleen een icoon, zoals de prullenbak bij een factuur */
+.knop-icoon {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius-card);
+  color: var(--color-muted);
+  cursor: pointer;
+  transition: color var(--dur-micro) var(--ease-out), background-color var(--dur-micro) var(--ease-out);
+
+  @media (hover: hover) {
+    &:hover {
+      color: var(--color-error);
+      background: var(--color-paper-2);
+    }
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+    color: var(--color-error);
+  }
+
+  &:active {
+    background: var(--color-paper-3);
+  }
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  &[aria-busy="true"] {
+    cursor: progress;
+  }
+}
