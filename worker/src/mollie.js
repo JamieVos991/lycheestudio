@@ -50,7 +50,7 @@ export async function mollieWebhook(request, env) {
 	if (!env.MOLLIE_API_KEY || !rij?.mollie_id || rij.betaald_op) return new Response("ok");
 	const link = await mollie(env, `/payment-links/${rij.mollie_id}`); // mislukt dit, dan probeert Mollie het later opnieuw
 	if (link.paidAt) {
-		await env.DB.prepare("UPDATE facturen SET betaald_op = ?1 WHERE nummer = ?2 AND betaald_op IS NULL")
+		await env.DB.prepare("UPDATE facturen SET betaald_op = ?1, betaald_via = 'mollie' WHERE nummer = ?2 AND betaald_op IS NULL")
 			.bind(vandaag(new Date(link.paidAt)), nummer)
 			.run();
 	}

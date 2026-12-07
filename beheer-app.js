@@ -135,7 +135,7 @@ export async function start(pagina, api) {
 						<td class="getal">${geld(f.totaal)}</td>
 						<td>${datumMetJaar(f.vervaldatum)}${teLaat ? ' <span class="label-fout">te laat</span>' : ""}</td>
 						<td><label class="vink"><input type="checkbox" aria-label="Factuur ${ontsnap(f.nummer)} betaald" data-betaald="${ontsnap(f.nummer)}"${f.betaald_op ? " checked" : ""} />
-							${f.betaald_op ? `<span>${datumMetJaar(f.betaald_op)}</span>` : ""}</label></td>
+							${f.betaald_op ? `<span>${datumMetJaar(f.betaald_op)}${f.betaald_via === "mollie" ? ' <span class="label-stil">via Mollie</span>' : ""}</span>` : ""}</label></td>
 						<td class="actie"><button type="button" class="knop-icoon" title="Factuur verwijderen" data-verwijder-factuur="${ontsnap(f.nummer)}">${PRULLENBAK}<span class="verborgen">Factuur ${ontsnap(f.nummer)} verwijderen</span></button></td>
 					</tr>`;
 				})

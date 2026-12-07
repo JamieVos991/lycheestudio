@@ -200,7 +200,7 @@ async function verwijderKlant(request, env) {
 async function markeerBetaald(request, env) {
 	await sessie(request, env);
 	const { nummer, betaald } = await request.json().catch(() => ({}));
-	const { meta } = await env.DB.prepare("UPDATE facturen SET betaald_op = ?1 WHERE nummer = ?2")
+	const { meta } = await env.DB.prepare("UPDATE facturen SET betaald_op = ?1, betaald_via = NULL WHERE nummer = ?2")
 		.bind(betaald ? vandaag() : null, String(nummer))
 		.run();
 	if (!meta.changes) throw new Afwijzing(404, "Factuur niet gevonden");

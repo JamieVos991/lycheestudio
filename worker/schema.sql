@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS facturen (
 	betaallink TEXT, -- de link die de klant in mail en PDF krijgt
 	verstuurd_op TEXT, -- leeg zolang het versturen niet gelukt is
 	betaald_op TEXT,
+	betaald_via TEXT, -- mollie als de betaallink betaald is, leeg als je hem zelf afvinkt
 	UNIQUE (klant_id, maand)
 );
 

@@ -54,7 +54,7 @@ ochtend om 08:00 UTC: een actieve klant krijgt op die datum een factuur met PDF,
 maand op dezelfde dag, met een kopie (BCC) naar `ONTVANGER`. Mislukt er een, dan krijg je een mail
 en probeert de Worker het de volgende dag opnieuw, met hetzelfde factuurnummer.
 
-Een database van vóór december 2026 eenmalig bijwerken, in deze volgorde: `npx wrangler d1 execute lychees-beheer --remote --file migratie-1.sql` , daarna `--file migratie-2.sql` (losse facturen) , `--file migratie-3.sql` (maandfactuur overslaan vanuit de agenda) en `--file migratie-4.sql` (betaallinks).
+Een database van vóór december 2026 eenmalig bijwerken, in deze volgorde: `npx wrangler d1 execute lychees-beheer --remote --file migratie-1.sql` , daarna `--file migratie-2.sql` (losse facturen) , `--file migratie-3.sql` (maandfactuur overslaan vanuit de agenda) , `--file migratie-4.sql` (betaallinks) en `--file migratie-5.sql` (betaald via Mollie).
 
 Voor eenmalig werk, zoals de oplevering van een website, maak je onder Facturen een **losse factuur**: regels met aantal, eenheid en tarief, eventueel korting en een offertedatum. Die gaat meteen naar de klant en telt mee in dezelfde nummering. Mislukt het versturen, dan verdwijnt hij weer en komt het nummer vrij.
 Betaalde facturen vink je zelf af onder Facturen.
