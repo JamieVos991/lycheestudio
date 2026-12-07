@@ -13,6 +13,7 @@ const WIT = rgb(1, 1, 1);
 const LIJN = rgb(0.85, 0.77, 0.77); // rgba(17,17,17,.18) op het papier
 
 const MM = 72 / 25.4;
+const HOOFD = 0.72; // hoogte van een hoofdletter in Inter Tight, als deel van de lettergrootte
 const PX = 0.75; // een CSS-pixel in punten
 const B = 595.28; // A4
 const H = 841.89;
@@ -133,9 +134,11 @@ export async function maakPdf(factuur, bedrijf, letters) {
 	y -= 8 * PX + 3;
 	lijn(y, LINKS, RECHTS, INKT);
 	const omschrijvingBreed = xAantal - 60 - LINKS;
+	// evenveel ruimte boven de hoofdletters als onder de laatste regel, zodat de tekst in het midden staat
+	const RUIMTE = 14;
 	const rij = (vul) => {
-		y -= 12 * PX + 10.5;
-		y = vul(y) + 10.5 * 1.45 - 10.5 - 12 * PX - 3;
+		y -= RUIMTE + 10.5 * HOOFD;
+		y = vul(y) + 10.5 * 1.45 - RUIMTE;
 		lijn(y);
 	};
 	for (const r of factuur.regels) {
@@ -173,8 +176,9 @@ export async function maakPdf(factuur, bedrijf, letters) {
 	const vak = 13 * 1.45 + 24 * PX;
 	y -= vak - 10.5 - 6 * PX + 10; // wat lucht tussen de btw-regel en het zwarte vak
 	p.drawRectangle({ x: tLinks, y, width: RECHTS - tLinks, height: vak, color: INKT });
-	tekst(credit ? "Totaal" : "Totaal te betalen", tLinks + 14 * PX, y + 12 * PX + 3, { font: f.bold, grootte: 13, kleur: WIT });
-	tekst(geld(factuur.totaal), RECHTS - 14 * PX, y + 12 * PX + 3, { font: f.bold, grootte: 13, kleur: WIT, rechts: true });
+	const midden = y + (vak - 13 * HOOFD) / 2; // tekst verticaal in het midden van het vak
+	tekst(credit ? "Totaal" : "Totaal te betalen", tLinks + 14 * PX, midden, { font: f.bold, grootte: 13, kleur: WIT });
+	tekst(geld(factuur.totaal), RECHTS - 14 * PX, midden, { font: f.bold, grootte: 13, kleur: WIT, rechts: true });
 
 	// betaallink van Mollie: een rode knop onder het totaal, klikbaar in de PDF
 	if (factuur.betaallink && !credit) {
@@ -182,7 +186,7 @@ export async function maakPdf(factuur, bedrijf, letters) {
 		y -= knop + 8;
 		p.drawRectangle({ x: tLinks, y, width: RECHTS - tLinks, height: knop, color: ROOD });
 		const t = "Direct online betalen";
-		tekst(t, tLinks + (RECHTS - tLinks - breedte(t, f.bold, 10.5)) / 2, y + (knop - 10.5 * 0.72) / 2, { font: f.bold, grootte: 10.5, kleur: WIT });
+		tekst(t, tLinks + (RECHTS - tLinks - breedte(t, f.bold, 10.5)) / 2, y + (knop - 10.5 * HOOFD) / 2, { font: f.bold, grootte: 10.5, kleur: WIT });
 		const link = doc.context.register(
 			doc.context.obj({
 				Type: "Annot",
