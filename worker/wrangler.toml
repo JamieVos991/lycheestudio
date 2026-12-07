@@ -16,6 +16,7 @@ AFZENDER = "hallo@lychees.studio" # eigen domein, geverifieerd in Resend
 ONTVANGER = "hallo@lychees.studio" # hier komen de berichten binnen
 ADMIN_GEBRUIKER = "hallo@lychees.studio" # inlognaam voor lychees.studio/admin
 AFZENDER_FACTUREN = "hallo@lychees.studio"
+WORKER_ADRES = "https://lychees-mail.artquake.workers.dev" # voor de webhook van Mollie
 BETAALTERMIJN = "14" # dagen
 
 # bedrijfsgegevens op de factuur; zolang er "VUL IN" staat, worden er geen facturen verstuurd

@@ -13,6 +13,7 @@ import { Afwijzing } from "./afwijzing.js";
 import { sessie } from "./admin.js";
 import { klantUitRij, ontbrekend, factuurdagIn, factureer, verstuurLos } from "./facturen.js";
 import { vandaag, plusDagen, opDag } from "./tijd.js";
+import { archiveerBetaallink } from "./mollie.js";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DATUM = /^\d{4}-\d{2}-\d{2}$/;
@@ -212,12 +213,14 @@ async function verwijderFactuur(request, env) {
 	const nummer = String((await request.json().catch(() => ({}))).nummer ?? "");
 	const [, jaar, volgnummer] = nummer.match(/^(\d{4})-(\d+)$/) ?? [];
 	if (!jaar) throw new Afwijzing(404, "Factuur niet gevonden");
+	const { mollie_id } = (await env.DB.prepare("SELECT mollie_id FROM facturen WHERE nummer = ?1").bind(nummer).first()) ?? {};
 	const [weg, teller] = await env.DB.batch([
 		env.DB.prepare("DELETE FROM facturen WHERE nummer = ?1").bind(nummer),
 		env.DB.prepare("UPDATE teller SET laatste = laatste - 1 WHERE jaar = ?1 AND laatste = ?2 AND NOT EXISTS (SELECT 1 FROM facturen WHERE nummer = ?3)")
 			.bind(jaar, Number(volgnummer), nummer),
 	]);
 	if (!weg.meta.changes) throw new Afwijzing(404, "Factuur niet gevonden");
+	await archiveerBetaallink(env, mollie_id);
 	return { nummerVrij: teller.meta.changes > 0 };
 }
 

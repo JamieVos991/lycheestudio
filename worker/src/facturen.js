@@ -4,6 +4,7 @@
 // geprobeerd, zonder dubbele facturen of gaten in de nummering.
 import { maakPdf } from "./pdf.js";
 import { LETTERS } from "./fonts.js";
+import { maakBetaallink, archiveerBetaallink } from "./mollie.js";
 import { vandaag, plusDagen, opDag, datumLang, maandNaam, geld } from "./tijd.js";
 
 export function bedrijf(env) {
@@ -120,7 +121,17 @@ async function stuurMail(env, mail, sleutel) {
 // maakt de PDF en mailt hem naar de klant, met een kopie naar ons
 async function verstuur(env, klant, factuur, sleutel, { onderwerp, waarvoor }) {
 	const gegevens = bedrijf(env);
-	const pdf = await maakPdf(factuur, gegevens, LETTERS);
+	// een betaallink van Mollie, één keer per factuur; bij een nieuwe poging wordt dezelfde gebruikt
+	const rij = await env.DB.prepare("SELECT betaallink FROM facturen WHERE nummer = ?1").bind(factuur.nummer).first();
+	let betaallink = rij?.betaallink ?? null;
+	if (!betaallink) {
+		const link = await maakBetaallink(env, factuur, gegevens.naam);
+		if (link) {
+			betaallink = link.url;
+			await env.DB.prepare("UPDATE facturen SET mollie_id = ?1, betaallink = ?2 WHERE nummer = ?3").bind(link.id, link.url, factuur.nummer).run();
+		}
+	}
+	const pdf = await maakPdf({ ...factuur, betaallink }, gegevens, LETTERS);
 	await stuurMail(
 		env,
 		{
@@ -134,6 +145,7 @@ async function verstuur(env, klant, factuur, sleutel, { onderwerp, waarvoor }) {
 				"",
 				`In de bijlage vind je factuur ${factuur.nummer}${waarvoor ? ` voor ${waarvoor}` : ""}, totaal ${geld(factuur.totaal)}.`,
 				`Graag betalen vóór ${datumLang(factuur.vervaldatumTekst)} op ${gegevens.iban} t.n.v. ${gegevens.tnv}, onder vermelding van het factuurnummer.`,
+				...(betaallink ? ["", `Liever direct online betalen? Dat kan hier: ${betaallink}`] : []),
 				"",
 				"Vragen? Beantwoord deze mail.",
 				"",
@@ -193,6 +205,8 @@ export async function verstuurLos(env, klant, invoer, datum) {
 		await verstuur(env, klant, factuur, sleutel, { onderwerp: "", waarvoor: invoer.regels[0].omschrijving.toLowerCase() });
 	} catch (fout) {
 		// niet verstuurd: de factuur verdwijnt weer en het nummer komt vrij
+		const { mollie_id } = (await env.DB.prepare("SELECT mollie_id FROM facturen WHERE nummer = ?1").bind(nummer).first()) ?? {};
+		await archiveerBetaallink(env, mollie_id);
 		await env.DB.batch([env.DB.prepare("DELETE FROM facturen WHERE nummer = ?1 AND verstuurd_op IS NULL").bind(nummer), tellerTerug]);
 		throw fout;
 	}

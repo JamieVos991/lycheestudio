@@ -26,6 +26,8 @@ CREATE TABLE IF NOT EXISTS facturen (
 	datum TEXT NOT NULL, -- 2026-11-01
 	vervaldatum TEXT NOT NULL,
 	sleutel TEXT, -- unieke sleutel voor Resend, zodat een hergebruikt nummer toch verstuurd wordt
+	mollie_id TEXT, -- pl_..., de betaallink bij Mollie (als MOLLIE_API_KEY gezet is)
+	betaallink TEXT, -- de link die de klant in mail en PDF krijgt
 	verstuurd_op TEXT, -- leeg zolang het versturen niet gelukt is
 	betaald_op TEXT,
 	UNIQUE (klant_id, maand)

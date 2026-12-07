@@ -1,7 +1,7 @@
 // Maakt de PDF van één factuur (A4) met pdf-lib, dat ook in een Worker draait.
 // Dezelfde opmaak als de handgemaakte facturen van Lychees.studio: crème papier, rode zijbalk
 // met het factuurnummer, rode labels, Inter Tight en een zwart vak voor het totaal.
-import { PDFDocument, rgb, degrees, setCharacterSpacing } from "pdf-lib";
+import { PDFDocument, PDFName, PDFString, rgb, degrees, setCharacterSpacing } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 
 const hex = (h) => rgb(parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255);
@@ -171,6 +171,25 @@ export async function maakPdf(factuur, bedrijf, letters) {
 	p.drawRectangle({ x: tLinks, y, width: RECHTS - tLinks, height: vak, color: INKT });
 	tekst("Totaal te betalen", tLinks + 14 * PX, y + 12 * PX + 3, { font: f.bold, grootte: 13, kleur: WIT });
 	tekst(geld(factuur.totaal), RECHTS - 14 * PX, y + 12 * PX + 3, { font: f.bold, grootte: 13, kleur: WIT, rechts: true });
+
+	// betaallink van Mollie: een rode knop onder het totaal, klikbaar in de PDF
+	if (factuur.betaallink) {
+		const knop = 26;
+		y -= knop + 8;
+		p.drawRectangle({ x: tLinks, y, width: RECHTS - tLinks, height: knop, color: ROOD });
+		const t = "Direct online betalen";
+		tekst(t, tLinks + (RECHTS - tLinks - breedte(t, f.bold, 10.5)) / 2, y + (knop - 10.5 * 0.72) / 2, { font: f.bold, grootte: 10.5, kleur: WIT });
+		const link = doc.context.register(
+			doc.context.obj({
+				Type: "Annot",
+				Subtype: "Link",
+				Rect: [tLinks, y, RECHTS, y + knop],
+				Border: [0, 0, 0],
+				A: { Type: "Action", S: "URI", URI: PDFString.of(factuur.betaallink) },
+			}),
+		);
+		p.node.set(PDFName.of("Annots"), doc.context.obj([link]));
+	}
 
 	// voet: onderaan de pagina, betaalgegevens links en bedrijfsgegevens rechts
 	const voetBreed = (BREED - 24 * PX) * (1.3 / 2.3);

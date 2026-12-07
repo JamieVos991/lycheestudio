@@ -54,10 +54,22 @@ ochtend om 08:00 UTC: een actieve klant krijgt op die datum een factuur met PDF,
 maand op dezelfde dag, met een kopie (BCC) naar `ONTVANGER`. Mislukt er een, dan krijg je een mail
 en probeert de Worker het de volgende dag opnieuw, met hetzelfde factuurnummer.
 
-Een database van vóór december 2026 eenmalig bijwerken, in deze volgorde: `npx wrangler d1 execute lychees-beheer --remote --file migratie-1.sql` , daarna `--file migratie-2.sql` (losse facturen) en `--file migratie-3.sql` (maandfactuur overslaan vanuit de agenda).
+Een database van vóór december 2026 eenmalig bijwerken, in deze volgorde: `npx wrangler d1 execute lychees-beheer --remote --file migratie-1.sql` , daarna `--file migratie-2.sql` (losse facturen) , `--file migratie-3.sql` (maandfactuur overslaan vanuit de agenda) en `--file migratie-4.sql` (betaallinks).
 
 Voor eenmalig werk, zoals de oplevering van een website, maak je onder Facturen een **losse factuur**: regels met aantal, eenheid en tarief, eventueel korting en een offertedatum. Die gaat meteen naar de klant en telt mee in dezelfde nummering. Mislukt het versturen, dan verdwijnt hij weer en komt het nummer vrij.
 Betaalde facturen vink je zelf af onder Facturen.
+
+### Direct online betalen (Mollie)
+
+Met een Mollie-account krijgt elke factuur een betaallink: in de mail en als rode knop op de PDF.
+Betaalt de klant via die link, dan meldt Mollie dat aan de Worker (`/mollie`) en staat de factuur
+vanzelf op betaald. Zet de sleutel uit het Mollie-dashboard (Ontwikkelaars > API-sleutels) als geheim:
+
+    npx wrangler secret put MOLLIE_API_KEY
+
+Begin met de `test_`-sleutel om het uit te proberen en vervang hem daarna door de `live_`-sleutel.
+Zonder sleutel gaan facturen zoals altijd, alleen met het IBAN. Lukt het maken van een link een keer
+niet, dan gaat de factuur gewoon zonder link de deur uit.
 
 ## Formulier omzetten
 

@@ -3,15 +3,17 @@
 //   POST /login         inloggen voor de beheerpagina (zie admin.js)
 //   GET  /admin/sessie  controleert of een beheerder ingelogd is
 //   /admin/...          klanten, facturen en vaste kosten (zie beheer.js)
+//   POST /mollie        Mollie meldt een betaling (zie mollie.js); komt niet van de eigen site
 // Daarnaast verstuurt de cron (scheduled) elke maand de facturen (zie facturen.js).
 // Het formulier post dezelfde velden als naar Formspree (FormData), en fouten hebben
 // dezelfde vorm ({ errors: [{ message }] }), dus main.js hoeft daarvoor niet te veranderen.
 // De sleutels staan als geheim in Cloudflare (RESEND_API_KEY, TURNSTILE_SECRET,
-// ADMIN_WACHTWOORD, SESSIE_SLEUTEL), niet in de code.
+// ADMIN_WACHTWOORD, SESSIE_SLEUTEL en eventueel MOLLIE_API_KEY), niet in de code.
 import { Afwijzing } from "./afwijzing.js";
 import { inloggen, sessie } from "./admin.js";
 import { BEHEER_ROUTES } from "./beheer.js";
 import { maandrun } from "./facturen.js";
+import { mollieWebhook } from "./mollie.js";
 
 const HERKOMST = ["https://lychees.studio", "https://www.lychees.studio"];
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -106,6 +108,14 @@ const ROUTES = {
 
 export default {
 	async fetch(request, env) {
+		// Mollie belt zelf aan, zonder Origin; de webhook vertrouwt niets en vraagt alles na bij Mollie
+		if (request.method === "POST" && new URL(request.url).pathname === "/mollie") {
+			return mollieWebhook(request, env).catch((fout) => {
+				console.error("webhook van Mollie mislukt", fout);
+				return new Response("later opnieuw", { status: 500 });
+			});
+		}
+
 		const herkomst = request.headers.get("Origin") ?? "";
 		// alleen vanaf de eigen site; EXTRA_HERKOMST is voor lokaal testen (wrangler dev --var)
 		const toegestaan = [...HERKOMST, ...(env.EXTRA_HERKOMST ? [env.EXTRA_HERKOMST] : [])];
