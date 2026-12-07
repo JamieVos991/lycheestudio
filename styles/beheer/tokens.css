@@ -10,6 +10,7 @@
   --color-paper: oklch(95.4% 0.014 39); --color-paper-2: oklch(92% 0.02 30); --color-paper-3: oklch(88% 0.028 25);
   --color-ink: oklch(19% 0.012 20); --color-ink-2: oklch(31% 0.016 20); --color-muted: oklch(46% 0.02 20);
   --color-rule: oklch(19% 0.012 20 / 0.14);
+  --color-reeks-omzet: #c9283f; --color-reeks-kosten: #4a5d9a;
   --color-accent: #c9283f; --color-accent-2: oklch(49% 0.18 19); --color-accent-ink: oklch(95.4% 0.014 39); --color-focus: oklch(19% 0.012 20);
   --font-display: "Bricolage Grotesque Variable", ui-sans-serif, system-ui, sans-serif; --font-body: "Bricolage Grotesque Variable", ui-sans-serif, system-ui, sans-serif; --font-outlier: var(--font-body);
   --radius-card: 0; --radius-pill: 999px; --rule-hair: 1px; --shadow-card: none;

@@ -203,6 +203,97 @@ export async function verstuurOpnieuw(env, nummer) {
 	return "verstuurd";
 }
 
+// Een creditfactuur voor een verstuurde factuur, bijvoorbeeld bij een fout: dezelfde bedragen
+// met een min ervoor, een eigen nummer in dezelfde reeks, en meteen naar de klant. De oude
+// factuur blijft staan (geen gat in de nummering) maar telt niet meer als openstaand.
+// Geeft { nummer } terug, of { fout } met de reden.
+export async function crediteer(env, nummer, datum) {
+	const rij = await env.DB.prepare(
+		`SELECT f.*, k.naam, k.contactpersoon, k.email, k.straat, k.postcode, k.plaats
+		 FROM facturen f JOIN klanten k ON k.id = f.klant_id WHERE f.nummer = ?1 AND f.verstuurd_op IS NOT NULL`,
+	)
+		.bind(nummer)
+		.first();
+	if (!rij) return { fout: "onbekend" };
+	if (rij.soort === "credit") return { fout: "is-credit" };
+	if (rij.gecrediteerd_door) return { fout: "al-gecrediteerd" };
+
+	const klant = klantUitRij({ ...rij, id: rij.klant_id, regels: "[]" });
+	const jaar = datum.slice(0, 4);
+	const creditNummer = await volgendNummer(env, jaar);
+	const sleutel = nieuweSleutel(creditNummer);
+	const waarvoor = rij.soort === "maand" && rij.maand ? `maandfactuur ${maandNaam(...rij.maand.split("-").map(Number))}` : rij.omschrijving;
+	const factuur = metData(
+		{
+			nummer: creditNummer,
+			klant,
+			credit: { voor: nummer, betaald: Boolean(rij.betaald_op) },
+			regels: [{ omschrijving: `Creditering van factuur ${nummer}${waarvoor ? ` (${waarvoor})` : ""}`, aantal: 1, tarief: -rij.subtotaal, centen: -rij.subtotaal }],
+			subtotaal: -rij.subtotaal,
+			btw: rij.btw,
+			btwBedrag: -rij.btw_bedrag,
+			totaal: -rij.totaal,
+		},
+		datum,
+		Number(env.BETAALTERMIJN),
+	);
+
+	const tellerTerug = env.DB.prepare("UPDATE teller SET laatste = laatste - 1 WHERE jaar = ?1 AND laatste = ?2").bind(jaar, Number(creditNummer.slice(5)));
+	try {
+		await env.DB.prepare(
+			`INSERT INTO facturen (nummer, klant_id, klant_naam, soort, omschrijving, totaal, subtotaal, btw, btw_bedrag, datum, vervaldatum, sleutel, credit_voor)
+			 VALUES (?1, ?2, ?3, 'credit', ?4, ?5, ?6, ?7, ?8, ?9, ?9, ?10, ?11)`,
+		)
+			.bind(creditNummer, rij.klant_id, rij.klant_naam, `Creditering van ${nummer}`, factuur.totaal, factuur.subtotaal, rij.btw, factuur.btwBedrag, datum, sleutel, nummer)
+			.run();
+	} catch (fout) {
+		await tellerTerug.run();
+		throw fout;
+	}
+
+	try {
+		const gegevens = bedrijf(env);
+		const pdf = await maakPdf(factuur, gegevens, LETTERS);
+		await stuurMail(
+			env,
+			{
+				from: `${gegevens.naam} <${env.AFZENDER_FACTUREN}>`,
+				to: [klant.email],
+				bcc: [env.ONTVANGER],
+				reply_to: gegevens.email,
+				subject: `Creditfactuur ${creditNummer} voor factuur ${nummer} van ${gegevens.naam}`,
+				text: [
+					`Beste ${klant.contactpersoon || klant.naam},`,
+					"",
+					`In factuur ${nummer} zat een fout. In de bijlage vind je creditfactuur ${creditNummer}, die factuur ${nummer} (${geld(rij.totaal)}) terugdraait.`,
+					rij.betaald_op
+						? `Je had factuur ${nummer} al betaald; het bedrag krijg je van ons terug.`
+						: `Factuur ${nummer} hoef je dus niet meer te betalen.`,
+					"",
+					"Vragen? Beantwoord deze mail.",
+					"",
+					"Groet,",
+					gegevens.naam,
+				].join("\n"),
+				attachments: [{ filename: `Creditfactuur ${creditNummer}.pdf`, content: base64(pdf) }],
+			},
+			sleutel,
+		);
+		await env.DB.batch([
+			env.DB.prepare("UPDATE facturen SET verstuurd_op = ?1, pdf = ?2 WHERE nummer = ?3").bind(new Date().toISOString(), pdf, creditNummer),
+			env.DB.prepare("UPDATE facturen SET gecrediteerd_door = ?1 WHERE nummer = ?2").bind(creditNummer, nummer),
+		]);
+	} catch (fout) {
+		// niet verstuurd: de creditfactuur verdwijnt weer en het nummer komt vrij
+		await env.DB.batch([env.DB.prepare("DELETE FROM facturen WHERE nummer = ?1 AND verstuurd_op IS NULL").bind(creditNummer), tellerTerug]);
+		throw fout;
+	}
+
+	// de oude factuur hoeft niet meer betaald te worden
+	if (!rij.betaald_op) await archiveerBetaallink(env, rij.mollie_id);
+	return { nummer: creditNummer };
+}
+
 // een eigen sleutel per factuur, zodat een nummer dat na verwijderen terugkomt toch verstuurd wordt
 const nieuweSleutel = (nummer) => `factuur-${nummer}-${crypto.randomUUID()}`;
 

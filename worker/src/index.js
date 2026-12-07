@@ -4,7 +4,8 @@
 //   GET  /admin/sessie  controleert of een beheerder ingelogd is
 //   /admin/...          klanten, facturen en vaste kosten (zie beheer.js)
 //   POST /mollie        Mollie meldt een betaling (zie mollie.js); komt niet van de eigen site
-// Daarnaast verstuurt de cron (scheduled) elke maand de facturen (zie facturen.js).
+// Daarnaast verstuurt de cron (scheduled) elke maand de facturen (zie facturen.js) en
+// herinneringen voor wat te laat is (zie herinneringen.js).
 // Het formulier post dezelfde velden als naar Formspree (FormData), en fouten hebben
 // dezelfde vorm ({ errors: [{ message }] }), dus main.js hoeft daarvoor niet te veranderen.
 // De sleutels staan als geheim in Cloudflare (RESEND_API_KEY, TURNSTILE_SECRET,
@@ -14,6 +15,7 @@ import { inloggen, inlogcode, sessie } from "./admin.js";
 import { BEHEER_ROUTES } from "./beheer.js";
 import { maandrun } from "./facturen.js";
 import { mollieWebhook } from "./mollie.js";
+import { stuurHerinneringen } from "./herinneringen.js";
 
 const HERKOMST = ["https://lychees.studio", "https://www.lychees.studio"];
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -156,7 +158,16 @@ export default {
 	},
 
 	// facturen van deze maand, zie [triggers] in wrangler.toml
+	// en daarna de betalingsherinneringen (zie herinneringen.js), ook als er een factuur mislukte
 	async scheduled(controller, env, ctx) {
-		ctx.waitUntil(maandrun(env));
+		ctx.waitUntil(
+			(async () => {
+				try {
+					await maandrun(env);
+				} finally {
+					await stuurHerinneringen(env);
+				}
+			})(),
+		);
 	},
 };

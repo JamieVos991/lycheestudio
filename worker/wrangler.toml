@@ -18,6 +18,8 @@ ADMIN_GEBRUIKER = "hallo@lychees.studio" # inlognaam voor lychees.studio/admin
 AFZENDER_FACTUREN = "hallo@lychees.studio"
 WORKER_ADRES = "https://lychees-mail.artquake.workers.dev" # voor de webhook van Mollie
 BETAALTERMIJN = "14" # dagen
+HERINNERINGEN = "aan" # "uit" om geen betalingsherinneringen te sturen (7 en 21 dagen na de vervaldatum)
+IB_PERCENTAGE = "30" # deel van je winst dat je opzij zet voor inkomstenbelasting, een schatting
 
 # bedrijfsgegevens op de factuur; zolang er "VUL IN" staat, worden er geen facturen verstuurd
 BEDRIJF_NAAM = "Lychees.studio"

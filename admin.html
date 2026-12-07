@@ -19,7 +19,8 @@
           <a href="#facturen">Facturen</a>
           <a href="#klanten">Klanten</a>
           <a href="#kosten">Vaste kosten</a>
-          <a href="#btw">Btw en export</a>
+          <a href="#jaar">Jaar</a>
+          <a href="#btw">Btw</a>
         </nav>
         <p class="app-gebruiker"><span data-gebruiker></span></p>
         <button type="button" class="knop knop-stil knop-klein" data-uitloggen>Uitloggen</button>
@@ -67,6 +68,32 @@
             <button type="button" class="knop knop-klein" data-nieuw="kosten">Kosten toevoegen</button>
           </div>
           <div data-kosten></div>
+        </section>
+
+        <section id="jaar" class="app-tab" aria-labelledby="jaar-kop" hidden>
+          <div class="app-kop">
+            <div>
+              <h1 id="jaar-kop" data-jaar-kop>Jaaroverzicht</h1>
+              <p class="app-sub">Wat er binnenkomt, wat eraf gaat en wat je opzij zet</p>
+            </div>
+          </div>
+          <dl class="app-cijfers">
+            <div><dt>Opzij zetten</dt><dd data-opzij-totaal></dd></div>
+            <div><dt>Waarvan btw die nog afgedragen moet worden</dt><dd data-opzij-btw></dd></div>
+            <div><dt>Waarvan inkomstenbelasting</dt><dd data-opzij-ib></dd><small class="cijfer-uitleg" data-opzij-ib-uitleg></small></div>
+          </dl>
+
+          <div class="app-kop app-kop-los">
+            <h2>Per maand</h2>
+            <ul class="legenda" aria-label="Legenda">
+              <li><i class="stip stip-omzet"></i>Omzet excl. btw</li>
+              <li><i class="stip stip-kosten"></i>Vaste kosten</li>
+            </ul>
+          </div>
+          <div class="grafiek" data-grafiek></div>
+          <div class="tabel-schuif" data-jaar-tabel></div>
+          <p class="voetnoot">Omzet telt op factuurdatum. Vaste kosten zoals je ze hebt ingevoerd, tot en met vandaag. Het percentage voor de inkomstenbelasting staat in worker/wrangler.toml (IB_PERCENTAGE); je echte aanslag hangt af van aftrekposten zoals de zelfstandigenaftrek.</p>
+          <p class="voetnoot" data-jaar-koers hidden>Kosten in dollars tellen niet mee, omdat de koers nu niet beschikbaar is.</p>
         </section>
 
         <section id="btw" class="app-tab" aria-labelledby="btw-kop" hidden>

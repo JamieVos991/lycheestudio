@@ -9,13 +9,15 @@
 //   POST /admin/factuur/los      een losse factuur (bijv. oplevering) maken en meteen versturen
 //   GET  /admin/factuur/pdf?nummer=  de PDF zoals de klant hem kreeg
 //   POST /admin/factuur/opnieuw  een verstuurde factuur nog een keer mailen
+//   POST /admin/factuur/crediteer  een creditfactuur maken voor een verstuurde factuur, en mailen
 //   GET  /admin/export?jaar=     alle facturen van een jaar: CSV en PDF's in één zip
 //   POST /admin/kosten           vaste kosten toevoegen of wijzigen
 //   POST /admin/kosten/verwijder vaste kosten verwijderen
 import { Afwijzing } from "./afwijzing.js";
 import { sessie } from "./admin.js";
-import { klantUitRij, ontbrekend, factuurdagIn, factureer, verstuurLos, verstuurOpnieuw } from "./facturen.js";
+import { klantUitRij, ontbrekend, factuurdagIn, factureer, verstuurLos, verstuurOpnieuw, crediteer } from "./facturen.js";
 import { maakZip } from "./zip.js";
+import { volgendeHerinnering } from "./herinneringen.js";
 import { vandaag, plusDagen, opDag } from "./tijd.js";
 import { archiveerBetaallink } from "./mollie.js";
 
@@ -56,9 +58,12 @@ function belastingDeadlines(jaar) {
 	]);
 }
 
+// nog te betalen: niet betaald, geen creditfactuur en niet gecrediteerd
+const openstaand = (f) => !f.betaald_op && f.soort !== "credit" && !f.gecrediteerd_door;
+
 // alle kolommen van een factuur behalve de PDF
 const KOLOMMEN =
-	"nummer, klant_id, klant_naam, soort, maand, omschrijving, totaal, subtotaal, btw, btw_bedrag, datum, vervaldatum, betaallink, verstuurd_op, betaald_op, betaald_via";
+	"nummer, klant_id, klant_naam, soort, maand, omschrijving, totaal, subtotaal, btw, btw_bedrag, datum, vervaldatum, betaallink, verstuurd_op, betaald_op, betaald_via, herinnering1_op, herinnering2_op, credit_voor, gecrediteerd_door";
 
 // omzet en btw per kwartaal (op factuurdatum), per tarief, voor de aangifte
 function btwPerKwartaal(facturen) {
@@ -81,6 +86,39 @@ function btwPerKwartaal(facturen) {
 		t.btw += f.btw_bedrag;
 	}
 	return [...kwartalen.values()].sort((a, b) => b.jaar - a.jaar || b.kwartaal - a.kwartaal);
+}
+
+// Dit jaar per maand: omzet (excl. btw, op factuurdatum), vaste kosten en wat je overhoudt,
+// plus wat je opzij moet zetten: de btw die nog afgedragen moet worden en een schatting van
+// de inkomstenbelasting (IB_PERCENTAGE van de winst tot nu toe).
+function jaarOverzicht(facturen, kosten, inEuro, nu, btw, ibPercentage) {
+	const jaar = Number(nu.slice(0, 4));
+	const maanden = Array.from({ length: 12 }, (_, i) => ({ maand: `${jaar}-${String(i + 1).padStart(2, "0")}`, omzet: 0, kosten: 0, voorbij: false }));
+	for (const m of maanden) m.voorbij = m.maand <= nu.slice(0, 7);
+
+	for (const f of facturen) {
+		if (Number(f.datum.slice(0, 4)) === jaar) maanden[Number(f.datum.slice(5, 7)) - 1].omzet += f.subtotaal ?? 0;
+	}
+	// vaste kosten tot en met vandaag; een post zonder koers (dollars) telt niet mee
+	let koersOntbreekt = false;
+	for (const k of kosten.filter((k) => k.actief === 1)) {
+		const euro = inEuro(k);
+		const datums = afschrijvingen(k, `${jaar}-01-01`, nu);
+		if (euro === null) {
+			koersOntbreekt ||= datums.length > 0;
+			continue;
+		}
+		for (const d of datums) maanden[Number(d.slice(5, 7)) - 1].kosten += euro;
+	}
+	for (const m of maanden) m.winst = m.omzet - m.kosten;
+
+	const omzet = maanden.reduce((s, m) => s + m.omzet, 0);
+	const kostenTotaal = maanden.reduce((s, m) => s + m.kosten, 0);
+	const winst = omzet - kostenTotaal;
+	// btw van kwartalen waarvan de aangifte nog moet komen
+	const btwOpen = btw.filter((k) => k.deadline >= nu).reduce((s, k) => s + k.btw, 0);
+	const ib = Math.max(0, Math.round((winst * ibPercentage) / 100));
+	return { jaar, maanden, omzet, kosten: kostenTotaal, winst, btwOpen, ib, ibPercentage, opzij: btwOpen + ib, koersOntbreekt };
 }
 
 // de afschrijfdatums van één post binnen het venster
@@ -131,6 +169,8 @@ async function overzicht(request, env) {
 
 	const nu = vandaag();
 	const tot = plusDagen(nu, VENSTER);
+	// de cron draait om 08:00 UTC; is dat vandaag al geweest, dan is de eerstvolgende run morgen
+	const run = new Date().getUTCHours() < 8 ? nu : plusDagen(nu, 1);
 	// verstuurde en overgeslagen maanden krijgen geen (nieuwe) automatische factuur
 	const verstuurd = new Set([...facturen.results, ...overgeslagen.results].map((f) => `${f.klant_id}|${f.maand}`));
 	const klantenLijst = klanten.results.map(klantUitRij).map((k) => ({
@@ -143,7 +183,7 @@ async function overzicht(request, env) {
 	const agenda = [
 		// openstaande facturen, te late altijd, ook buiten het venster
 		...facturen.results
-			.filter((f) => !f.betaald_op && f.vervaldatum <= tot)
+			.filter((f) => openstaand(f) && f.vervaldatum <= tot)
 			.map((f) => ({ datum: f.vervaldatum, soort: "klant", titel: `${f.klant_naam} betaalt ${f.nummer}`, nummer: f.nummer, bedrag: f.totaal, teLaat: f.vervaldatum < nu })),
 		...klantenLijst
 			.filter((k) => k.volgende && k.volgende <= tot)
@@ -154,6 +194,16 @@ async function overzicht(request, env) {
 		...kosten.results
 			.filter((k) => k.actief === 1)
 			.flatMap((k) => afschrijvingen(k, nu, tot).map((datum) => ({ datum, soort: "kosten", titel: k.naam, bedrag: k.bedrag, valuta: k.valuta }))),
+		// geplande betalingsherinneringen; een die al aan de beurt is, gaat bij de volgende run
+		...(env.HERINNERINGEN === "uit" ? [] : facturen.results)
+			.map((f) => ({ f, volgende: volgendeHerinnering(f) }))
+			.filter(({ volgende }) => volgende && volgende.datum <= tot)
+			.map(({ f, volgende }) => ({
+				datum: volgende.datum < run ? run : volgende.datum,
+				soort: "herinnering",
+				titel: `${volgende.stap === 1 ? "Herinnering" : "Tweede herinnering"} naar ${f.klant_naam} voor ${f.nummer}`,
+				bedrag: f.totaal,
+			})),
 	].sort((a, b) => a.datum.localeCompare(b.datum));
 
 	const perMaand = kosten.results
@@ -163,12 +213,15 @@ async function overzicht(request, env) {
 			return euro === null || k.periode === "maand" ? euro : euro / 12;
 		});
 
+	const btw = btwPerKwartaal(facturen.results);
+
 	return {
 		vandaag: nu,
 		ontbrekend: ontbrekend(env),
 		agenda,
 		facturen: facturen.results.map((f) => ({ ...f, heeft_pdf: f.heeft_pdf === 1 })),
-		btw: btwPerKwartaal(facturen.results),
+		btw,
+		jaar: jaarOverzicht(facturen.results, kosten.results, inEuro, nu, btw, Number(env.IB_PERCENTAGE ?? 30)),
 		klanten: klantenLijst,
 		kosten: kosten.results.map((k) => ({ ...k, actief: k.actief === 1 })),
 		kostenPerMaand: perMaand.includes(null) ? null : Math.round(perMaand.reduce((a, b) => a + b, 0)),
@@ -248,8 +301,10 @@ async function verwijderFactuur(request, env) {
 	const [, jaar, volgnummer] = nummer.match(/^(\d{4})-(\d+)$/) ?? [];
 	if (!jaar) throw new Afwijzing(404, "Factuur niet gevonden");
 	const { mollie_id } = (await env.DB.prepare("SELECT mollie_id FROM facturen WHERE nummer = ?1").bind(nummer).first()) ?? {};
-	const [weg, teller] = await env.DB.batch([
+	const [weg, , teller] = await env.DB.batch([
 		env.DB.prepare("DELETE FROM facturen WHERE nummer = ?1").bind(nummer),
+		// een weggehaalde creditfactuur: de oude factuur staat weer open
+		env.DB.prepare("UPDATE facturen SET gecrediteerd_door = NULL WHERE gecrediteerd_door = ?1").bind(nummer),
 		env.DB.prepare("UPDATE teller SET laatste = laatste - 1 WHERE jaar = ?1 AND laatste = ?2 AND NOT EXISTS (SELECT 1 FROM facturen WHERE nummer = ?3)")
 			.bind(jaar, Number(volgnummer), nummer),
 	]);
@@ -293,6 +348,24 @@ async function factuurPdf(request, env) {
 	if (!rij) throw new Afwijzing(404, "Factuur niet gevonden");
 	if (!rij.pdf) throw new Afwijzing(404, "Van deze factuur is geen PDF bewaard");
 	return pdfAntwoord(new Uint8Array(rij.pdf), `Factuur ${nummer}.pdf`, "application/pdf");
+}
+
+async function crediteren(request, env) {
+	await sessie(request, env);
+	const nummer = String((await request.json().catch(() => ({}))).nummer ?? "");
+	const missend = ontbrekend(env);
+	if (missend.length) throw new Afwijzing(409, `Vul eerst de bedrijfsgegevens in: ${missend.join(", ")}`);
+	let uitslag;
+	try {
+		uitslag = await crediteer(env, nummer, vandaag());
+	} catch (fout) {
+		console.error("crediteren mislukt", fout);
+		throw new Afwijzing(502, "Versturen mislukt, probeer het later opnieuw");
+	}
+	if (uitslag.fout === "onbekend") throw new Afwijzing(404, "Factuur niet gevonden");
+	if (uitslag.fout === "is-credit") throw new Afwijzing(409, "Een creditfactuur kun je niet crediteren");
+	if (uitslag.fout === "al-gecrediteerd") throw new Afwijzing(409, "Deze factuur is al gecrediteerd");
+	return { nummer: uitslag.nummer };
 }
 
 async function opnieuwVersturen(request, env) {
@@ -455,6 +528,7 @@ export const BEHEER_ROUTES = {
 	"POST /admin/factuur/overslaan": slaOver,
 	"GET /admin/factuur/pdf": factuurPdf,
 	"POST /admin/factuur/opnieuw": opnieuwVersturen,
+	"POST /admin/factuur/crediteer": crediteren,
 	"GET /admin/export": exporteer,
 	"POST /admin/kosten": bewaarKosten,
 	"POST /admin/kosten/verwijder": verwijderKosten,

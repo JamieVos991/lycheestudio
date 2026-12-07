@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS facturen (
 	nummer TEXT PRIMARY KEY, -- 2026-0001
 	klant_id TEXT NOT NULL,
 	klant_naam TEXT NOT NULL, -- zoals op de factuur, ook als de klant later wijzigt
-	soort TEXT NOT NULL DEFAULT 'maand', -- maand of los
+	soort TEXT NOT NULL DEFAULT 'maand', -- maand, los of credit
 	maand TEXT, -- 2026-11 bij een maandfactuur, leeg bij een losse factuur
 	omschrijving TEXT NOT NULL DEFAULT '', -- korte omschrijving voor de lijst, bij een losse factuur
 	totaal INTEGER NOT NULL, -- centen, inclusief btw
@@ -35,6 +35,10 @@ CREATE TABLE IF NOT EXISTS facturen (
 	subtotaal INTEGER, -- centen zonder btw
 	btw INTEGER, -- tarief: 21, 9 of 0
 	btw_bedrag INTEGER, -- centen
+	herinnering1_op TEXT, -- eerste betalingsherinnering, 7 dagen na de vervaldatum
+	herinnering2_op TEXT, -- tweede, na 21 dagen
+	credit_voor TEXT, -- bij een creditfactuur (soort 'credit'): het nummer dat gecrediteerd wordt
+	gecrediteerd_door TEXT, -- bij een gecrediteerde factuur: het nummer van de credit
 	UNIQUE (klant_id, maand)
 );
 

@@ -1,7 +1,7 @@
 // De beheerpagina zelf: agenda, facturen, klanten en vaste kosten.
 // Alle gegevens komen uit de Worker (worker/src/beheer.js); deze module tekent ze alleen.
 
-const TABS = ["agenda", "facturen", "klanten", "kosten", "btw"];
+const TABS = ["agenda", "facturen", "klanten", "kosten", "jaar", "btw"];
 const MAANDEN = Array.from({ length: 12 }, (_, i) =>
 	new Intl.DateTimeFormat("nl-NL", { month: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2026, i, 15))),
 );
@@ -32,7 +32,19 @@ const MAIL = `<svg class="icoon" viewBox="0 0 24 24" width="18" height="18" fill
 // rubrieken van de btw-aangifte per tarief
 const RUBRIEK = { 21: "1a, hoog tarief", 9: "1b, laag tarief", 0: "1e, 0% of verlegd" };
 
-const SOORT = { factuur: "Gaat automatisch de deur uit", klant: "Klant betaalt", belasting: "Belastingdienst", kosten: "Afschrijving" };
+// lucide file-minus
+const CREDIT = `<svg class="icoon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M9 15h6"/></svg>`;
+
+// nog te betalen: niet betaald, geen creditfactuur en niet gecrediteerd
+const openstaand = (f) => !f.betaald_op && f.soort !== "credit" && !f.gecrediteerd_door;
+
+const SOORT = {
+	factuur: "Gaat automatisch de deur uit",
+	klant: "Klant betaalt",
+	belasting: "Belastingdienst",
+	kosten: "Afschrijving",
+	herinnering: "Gaat automatisch naar de klant",
+};
 
 export async function start(pagina, api) {
 	let gegevens;
@@ -79,6 +91,7 @@ export async function start(pagina, api) {
 		tekenKlanten();
 		tekenKosten();
 		tekenBtw();
+		tekenJaar();
 	}
 
 	function perMaandTekst() {
@@ -89,7 +102,7 @@ export async function start(pagina, api) {
 		// openstaande facturen plus wat deze maand nog automatisch de deur uit gaat
 		const maand = gegevens.vandaag.slice(0, 7);
 		const open =
-			gegevens.facturen.filter((f) => !f.betaald_op).reduce((som, f) => som + f.totaal, 0) +
+			gegevens.facturen.filter(openstaand).reduce((som, f) => som + f.totaal, 0) +
 			gegevens.klanten.filter((k) => k.volgende?.startsWith(maand)).reduce((som, k) => som + k.totaal, 0);
 		$("[data-openstaand]").textContent = geld(open);
 		$("[data-kosten-maand]").textContent = perMaandTekst();
@@ -135,19 +148,32 @@ export async function start(pagina, api) {
 			<thead><tr><th scope="col">Nummer</th><th scope="col">Klant</th><th scope="col">Waarvoor</th><th scope="col" class="getal">Totaal</th><th scope="col">Vervalt</th><th scope="col">Betaald</th><th scope="col"><span class="verborgen">Acties</span></th></tr></thead>
 			<tbody>${gegevens.facturen
 				.map((f) => {
-					const teLaat = !f.betaald_op && f.vervaldatum < gegevens.vandaag;
+					const teLaat = openstaand(f) && f.vervaldatum < gegevens.vandaag;
+					const credit = f.soort === "credit";
 					return `<tr${teLaat ? " data-te-laat" : ""}>
 						<td>${ontsnap(f.nummer)}</td>
 						<td>${ontsnap(f.klant_naam)}</td>
-						<td>${f.maand ? maandNaam(f.maand) : ontsnap(f.omschrijving)}</td>
+						<td>${credit ? `Creditfactuur voor ${ontsnap(f.credit_voor)}` : f.maand ? maandNaam(f.maand) : ontsnap(f.omschrijving)}${f.gecrediteerd_door ? `<span class="tabel-sub">gecrediteerd met ${ontsnap(f.gecrediteerd_door)}</span>` : ""}</td>
 						<td class="getal">${geld(f.totaal)}</td>
-						<td>${datumMetJaar(f.vervaldatum)}${teLaat ? ' <span class="label-fout">te laat</span>' : ""}</td>
-						<td><label class="vink"><input type="checkbox" aria-label="Factuur ${ontsnap(f.nummer)} betaald" data-betaald="${ontsnap(f.nummer)}"${f.betaald_op ? " checked" : ""} />
-							${f.betaald_op ? `<span>${datumMetJaar(f.betaald_op)}${f.betaald_via === "mollie" ? ' <span class="label-stil">via Mollie</span>' : ""}</span>` : ""}</label></td>
+						<td>${credit ? "" : datumMetJaar(f.vervaldatum)}${teLaat ? ' <span class="label-fout">te laat</span>' : ""}${
+								f.herinnering1_op && openstaand(f)
+									? `<span class="tabel-sub">${f.herinnering2_op ? "2 herinneringen" : "herinnerd"} op ${datumKort(f.herinnering2_op ?? f.herinnering1_op)}</span>`
+									: ""
+							}</td>
+						<td>${
+							credit || (f.gecrediteerd_door && !f.betaald_op)
+								? '<span class="label-stil">n.v.t.</span>'
+								: `<label class="vink"><input type="checkbox" aria-label="Factuur ${ontsnap(f.nummer)} betaald" data-betaald="${ontsnap(f.nummer)}"${f.betaald_op ? " checked" : ""} />
+							${f.betaald_op ? `<span>${datumMetJaar(f.betaald_op)}${f.betaald_via === "mollie" ? ' <span class="label-stil">via Mollie</span>' : ""}</span>` : ""}</label>`
+						}</td>
 						<td class="actie"><span class="acties">${
 							f.heeft_pdf
 								? `<button type="button" class="knop-icoon" title="PDF downloaden" data-pdf="${ontsnap(f.nummer)}">${DOWNLOAD}<span class="verborgen">PDF van factuur ${ontsnap(f.nummer)} downloaden</span></button><button type="button" class="knop-icoon" title="Opnieuw mailen naar de klant" data-opnieuw="${ontsnap(f.nummer)}">${MAIL}<span class="verborgen">Factuur ${ontsnap(f.nummer)} opnieuw mailen</span></button>`
 								: ""
+						}${
+							credit || f.gecrediteerd_door
+								? ""
+								: `<button type="button" class="knop-icoon" title="Crediteren" data-crediteer="${ontsnap(f.nummer)}">${CREDIT}<span class="verborgen">Factuur ${ontsnap(f.nummer)} crediteren</span></button>`
 						}<button type="button" class="knop-icoon" title="Factuur verwijderen" data-verwijder-factuur="${ontsnap(f.nummer)}">${PRULLENBAK}<span class="verborgen">Factuur ${ontsnap(f.nummer)} verwijderen</span></button></span></td>
 					</tr>`;
 				})
@@ -202,6 +228,94 @@ export async function start(pagina, api) {
 			${gegevens.kosten.some((k) => k.valuta === "USD") && koers ? `<p class="voetnoot">Dollars omgerekend tegen de ECB-koers van vandaag: 1 dollar is ${new Intl.NumberFormat("nl-NL", { maximumFractionDigits: 4 }).format(koers)} euro.</p>` : ""}`;
 	}
 
+	// ---- jaaroverzicht en geld opzij ----
+	function tekenJaar() {
+		const j = gegevens.jaar;
+		$("[data-jaar-kop]").textContent = `Jaaroverzicht ${j.jaar}`;
+		$("[data-opzij-btw]").textContent = geld(j.btwOpen);
+		$("[data-opzij-ib]").textContent = geld(j.ib);
+		$("[data-opzij-ib-uitleg]").textContent = `${j.ibPercentage}% van je winst tot nu toe (${geld(j.winst)}), een schatting`;
+		$("[data-opzij-totaal]").textContent = geld(j.opzij);
+		$("[data-jaar-koers]").hidden = !j.koersOntbreekt;
+		tekenGrafiek(j);
+		$("[data-jaar-tabel]").innerHTML = `<table class="tabel">
+			<thead><tr><th scope="col">Maand</th><th scope="col" class="getal">Omzet excl. btw</th><th scope="col" class="getal">Vaste kosten</th><th scope="col" class="getal">Over</th></tr></thead>
+			<tbody>${j.maanden
+				.filter((m) => m.voorbij)
+				.map((m) => `<tr><td>${maandNaam(m.maand)}</td><td class="getal">${geld(m.omzet)}</td><td class="getal">${geld(m.kosten)}</td><td class="getal">${geld(m.winst)}</td></tr>`)
+				.join("")}</tbody>
+			<tfoot><tr><th scope="row">Totaal</th><td class="getal">${geld(j.omzet)}</td><td class="getal">${geld(j.kosten)}</td><td class="getal">${geld(j.winst)}</td></tr></tfoot>
+		</table>`;
+	}
+
+	// staafjes per maand: omzet en vaste kosten naast elkaar, met een tooltip per maand
+	function tekenGrafiek(j) {
+		const B = 720, H = 240, LINKS = 56, ONDER = 28, BOVEN = 12;
+		const band = (B - LINKS) / 12;
+		const staaf = Math.min(18, (band - 14) / 2);
+		const hoogste = Math.max(...j.maanden.flatMap((m) => [m.omzet, m.kosten]), 1);
+		// een ronde schaal: 1, 2 of 5 maal een macht van 10, in hele euro's
+		const stap = (() => {
+			const ruw = hoogste / 100 / 4;
+			const macht = 10 ** Math.floor(Math.log10(Math.max(ruw, 1)));
+			return [1, 2, 5, 10].map((f) => f * macht).find((s) => s >= ruw) * 100;
+		})();
+		const top = Math.ceil(hoogste / stap) * stap;
+		const y = (c) => BOVEN + (H - BOVEN - ONDER) * (1 - c / top);
+		const basis = y(0);
+		const kort = (c) => new Intl.NumberFormat("nl-NL", { style: "currency", currency: "EUR", notation: "compact", maximumFractionDigits: 1 }).format(c / 100);
+		// alleen de bovenkant afgerond, vierkant op de basislijn
+		const pad = (x, w, c) => {
+			const h = basis - y(c);
+			if (h <= 0) return "";
+			const r = Math.min(4, h, w / 2);
+			return `M${x},${basis}V${basis - h + r}Q${x},${basis - h} ${x + r},${basis - h}H${x + w - r}Q${x + w},${basis - h} ${x + w},${basis - h + r}V${basis}Z`;
+		};
+		const lijnen = Array.from({ length: Math.round(top / stap) + 1 }, (_, i) => i * stap)
+			.map((c) => `<line x1="${LINKS}" x2="${B}" y1="${y(c)}" y2="${y(c)}" class="grafiek-raster"/><text x="${LINKS - 8}" y="${y(c)}" class="grafiek-as" text-anchor="end" dominant-baseline="middle">${kort(c)}</text>`)
+			.join("");
+		const maanden = j.maanden
+			.map((m, i) => {
+				const x = LINKS + i * band + (band - (staaf * 2 + 2)) / 2;
+				const naam = MAANDEN[i].slice(0, 3);
+				return `<g class="grafiek-maand" data-maand="${i}"${m.voorbij ? "" : ' data-later'}>
+					<rect class="grafiek-raak" x="${LINKS + i * band}" y="${BOVEN}" width="${band}" height="${H - BOVEN}"/>
+					<path d="${pad(x, staaf, m.omzet)}" class="grafiek-omzet"/>
+					<path d="${pad(x + staaf + 2, staaf, m.kosten)}" class="grafiek-kosten"/>
+					<text x="${LINKS + i * band + band / 2}" y="${H - 8}" class="grafiek-as" text-anchor="middle">${naam}</text>
+				</g>`;
+			})
+			.join("");
+		const doos = $("[data-grafiek]");
+		doos.innerHTML = `<svg viewBox="0 0 ${B} ${H}" role="img" aria-label="Omzet en vaste kosten per maand in ${j.jaar}; de tabel hieronder heeft de bedragen">
+			${lijnen}<line x1="${LINKS}" x2="${B}" y1="${basis}" y2="${basis}" class="grafiek-basis"/>${maanden}</svg>
+			<div class="grafiek-tip" role="status" hidden></div>`;
+
+		const tip = doos.querySelector(".grafiek-tip");
+		const toon = (groep) => {
+			const m = j.maanden[groep.dataset.maand];
+			for (const g of doos.querySelectorAll(".grafiek-maand")) g.toggleAttribute("data-actief", g === groep);
+			tip.innerHTML = `<strong>${maandNaam(m.maand)}</strong>
+				<span><i class="stip stip-omzet"></i>Omzet ${geld(m.omzet)}</span>
+				<span><i class="stip stip-kosten"></i>Vaste kosten ${geld(m.kosten)}</span>
+				<span>Over ${geld(m.winst)}</span>`;
+			tip.hidden = false;
+			const vak = groep.querySelector(".grafiek-raak").getBoundingClientRect();
+			const buiten = doos.getBoundingClientRect();
+			const links = vak.left - buiten.left + vak.width / 2;
+			tip.style.left = `${Math.min(Math.max(links, 90), buiten.width - 90)}px`;
+		};
+		const verberg = () => {
+			tip.hidden = true;
+			for (const g of doos.querySelectorAll(".grafiek-maand")) g.removeAttribute("data-actief");
+		};
+		doos.onpointerover = (e) => {
+			const groep = e.target.closest(".grafiek-maand");
+			if (groep) toon(groep);
+		};
+		doos.onpointerleave = verberg;
+	}
+
 	function tekenBtw() {
 		const doos = $("[data-btw]");
 		if (!gegevens.btw.length) {
@@ -241,6 +355,37 @@ export async function start(pagina, api) {
 		if (jaren.includes(was)) keuze.value = was;
 		$("[data-export] button").disabled = !jaren.length;
 	}
+
+	// ---- crediteren: een creditfactuur maken en mailen ----
+	$("[data-facturen]").addEventListener("click", async (e) => {
+		const knop = e.target.closest("[data-crediteer]");
+		if (!knop) return;
+		const f = gegevens.facturen.find((f) => f.nummer === knop.dataset.crediteer);
+		const klant = gegevens.klanten.find((k) => k.id === f.klant_id);
+		const vraag = [
+			`Factuur ${f.nummer} van ${f.klant_naam} (${geld(f.totaal)}) crediteren?`,
+			`Er gaat meteen een creditfactuur van ${geld(-f.totaal)} naar ${klant?.email ?? f.klant_naam}, met een eigen nummer. Factuur ${f.nummer} hoeft dan niet meer betaald te worden.`,
+			f.betaald_op ? "Deze factuur is al betaald: het bedrag moet je zelf terugboeken naar de klant." : "",
+			"Daarna maak je zelf de goede factuur via Losse factuur maken.",
+		]
+			.filter(Boolean)
+			.join("\n\n");
+		if (!confirm(vraag)) return;
+		knop.disabled = true;
+		knop.setAttribute("aria-busy", "true");
+		try {
+			const { nummer }= await api("/admin/factuur/crediteer", { nummer: f.nummer });
+			await laad();
+			gelukt.textContent = `Creditfactuur ${nummer} voor ${f.nummer} is verstuurd naar ${klant?.email ?? f.klant_naam}.`;
+			gelukt.hidden = false;
+			fout.hidden = true;
+		} catch (err) {
+			knop.disabled = false;
+			knop.removeAttribute("aria-busy");
+			fout.textContent = err.message;
+			fout.hidden = false;
+		}
+	});
 
 	// ---- PDF downloaden en opnieuw mailen ----
 	$("[data-facturen]").addEventListener("click", async (e) => {
@@ -316,7 +461,7 @@ export async function start(pagina, api) {
 		const dezeMaand = f.maand === gegevens.vandaag.slice(0, 7);
 		const vraag = [
 			`Factuur ${f.nummer} van ${f.klant_naam} (${geld(f.totaal)}) verwijderen? Dit kan niet ongedaan worden.`,
-			"De klant heeft de mail al ontvangen; bij een echte fout is een creditfactuur netter.",
+			"De klant heeft de mail al ontvangen; bij een fout is crediteren netter (de knop naast de prullenbak), dan blijft de nummering kloppen.",
 			laatste
 				? "Het nummer komt vrij voor de volgende factuur."
 				: "Er valt dan een gat in de nummering, omdat er al latere facturen zijn.",

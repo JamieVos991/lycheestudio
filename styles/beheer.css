@@ -481,6 +481,7 @@
   th:first-child,
   td:first-child {
     padding-left: 0;
+    white-space: nowrap;
   }
 
   thead th {
@@ -548,7 +549,7 @@
 
 /* tweede kop op een tab, met lucht erboven */
 .app-kop-los {
-  margin-top: var(--space-2xl);
+  margin-top: var(--space-xl);
 }
 
 .export {
@@ -872,7 +873,7 @@ input[type="checkbox"] {
   }
 
   /* downloaden en mailen zijn niet gevaarlijk: geen rode kleur */
-  &:is([data-pdf], [data-opnieuw]) {
+  &:is([data-pdf], [data-opnieuw], [data-crediteer]) {
     @media (hover: hover) {
       &:hover {
         color: var(--color-ink);
@@ -970,5 +971,120 @@ input[type="checkbox"] {
     .regel-toelichting {
       grid-column: 1 / -1;
     }
+  }
+}
+
+/* jaaroverzicht */
+.cijfer-uitleg {
+  display: block;
+  margin-top: var(--space-2xs);
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+}
+
+.legenda {
+  display: flex;
+  gap: var(--space-md);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+
+  li {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-xs);
+  }
+}
+
+.stip {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+.stip-omzet {
+  background: var(--color-reeks-omzet);
+}
+
+.stip-kosten {
+  background: var(--color-reeks-kosten);
+}
+
+.grafiek {
+  position: relative;
+  margin-block: var(--space-md) var(--space-lg);
+
+  svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+  }
+}
+
+.grafiek-raster {
+  stroke: var(--color-rule);
+  stroke-width: 1;
+}
+
+.grafiek-basis {
+  stroke: var(--color-ink);
+  stroke-width: 1;
+}
+
+.grafiek-as {
+  fill: var(--color-muted);
+  font: 400 11px / 1 var(--font-body);
+  font-variant-numeric: tabular-nums;
+}
+
+.grafiek-omzet {
+  fill: var(--color-reeks-omzet);
+}
+
+.grafiek-kosten {
+  fill: var(--color-reeks-kosten);
+}
+
+/* een vlak achter de hele maand, zodat je niet precies op een staafje hoeft te mikken */
+.grafiek-raak {
+  fill: transparent;
+}
+
+.grafiek-maand[data-actief] .grafiek-raak {
+  fill: var(--color-paper-2);
+}
+
+.grafiek-maand[data-later] .grafiek-as {
+  opacity: 0.5;
+}
+
+.grafiek-tip {
+  position: absolute;
+  top: var(--space-xs);
+  translate: -50% 0;
+  z-index: var(--z-raised);
+  white-space: nowrap;
+  display: grid;
+  gap: var(--space-3xs);
+  padding: var(--space-xs) var(--space-sm);
+  background: var(--color-paper);
+  border: var(--border-ink);
+  box-shadow: var(--shadow-hard-s);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+
+  &[hidden] {
+    display: none;
+  }
+
+  span {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-xs);
   }
 }

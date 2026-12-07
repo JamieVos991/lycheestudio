@@ -30,10 +30,14 @@ const datum = (d) =>
 const getal = (n) => new Intl.NumberFormat("nl-NL", { maximumFractionDigits: 2 }).format(n);
 const aantal = (r) => [getal(r.aantal ?? 1), r.eenheid].filter(Boolean).join(" ");
 
+// een creditfactuur (factuur.credit = { voor, betaald }) heeft min-bedragen en verwijst naar de
+// factuur die hij crediteert; er valt dan niets te betalen
 export async function maakPdf(factuur, bedrijf, letters) {
+	const credit = factuur.credit;
+	const soort = credit ? "Creditfactuur" : "Factuur";
 	const doc = await PDFDocument.create();
 	doc.registerFontkit(fontkit);
-	doc.setTitle(`Factuur ${factuur.nummer} ${bedrijf.naam}`);
+	doc.setTitle(`${soort} ${factuur.nummer} ${bedrijf.naam}`);
 	doc.setAuthor(bedrijf.naam);
 	const p = doc.addPage([B, H]);
 	const f = {};
@@ -74,14 +78,14 @@ export async function maakPdf(factuur, bedrijf, letters) {
 	p.drawRectangle({ x: 0, y: 0, width: B, height: H, color: PAPIER });
 	p.drawRectangle({ x: B - BALK, y: 0, width: BALK, height: H, color: ROOD });
 	p.pushOperators(setCharacterSpacing(0.02 * 11));
-	p.drawText(`Factuur ${factuur.nummer}`, { x: B - BALK / 2 + 11 * 0.36, y: 16 * MM, size: 11, font: f.bold, color: WIT, rotate: degrees(90) });
+	p.drawText(`${soort} ${factuur.nummer}`, { x: B - BALK / 2 + 11 * 0.36, y: 16 * MM, size: 11, font: f.bold, color: WIT, rotate: degrees(90) });
 	p.pushOperators(setCharacterSpacing(0));
 
 	// kop
 	let y = H - 18 * MM - 22 * 0.78;
 	tekst(bedrijf.naam, LINKS, y, { font: f.extrabold, grootte: 22, spatie: -0.02 });
 	tekst(bedrijf.tagline, LINKS, y - 6 * PX - 9 * 1.1, { font: f.medium, grootte: 9, kleur: GRIJS });
-	tekst("Factuur", RECHTS, H - 18 * MM - 30 * 0.78, { font: f.extrabold, grootte: 30, kleur: ROOD, rechts: true, spatie: -0.02 });
+	tekst(soort, RECHTS, H - 18 * MM - 30 * 0.78, { font: f.extrabold, grootte: 30, kleur: ROOD, rechts: true, spatie: -0.02 });
 	y = H - 18 * MM - 30 - 12 * MM;
 	lijn(y);
 
@@ -104,7 +108,7 @@ export async function maakPdf(factuur, bedrijf, letters) {
 	[
 		["Factuurnummer", factuur.nummer],
 		["Factuurdatum", datum(factuur.datum)],
-		["Vervaldatum", datum(factuur.vervaldatum)],
+		credit ? ["Crediteert factuur", credit.voor] : ["Vervaldatum", datum(factuur.vervaldatum)],
 		factuur.periode && ["Periode", factuur.periode],
 		factuur.offerte && ["Offerte", datum(new Date(`${factuur.offerte}T12:00:00Z`))],
 	]
@@ -169,11 +173,11 @@ export async function maakPdf(factuur, bedrijf, letters) {
 	const vak = 13 * 1.45 + 24 * PX;
 	y -= vak - 10.5 - 6 * PX + 10; // wat lucht tussen de btw-regel en het zwarte vak
 	p.drawRectangle({ x: tLinks, y, width: RECHTS - tLinks, height: vak, color: INKT });
-	tekst("Totaal te betalen", tLinks + 14 * PX, y + 12 * PX + 3, { font: f.bold, grootte: 13, kleur: WIT });
+	tekst(credit ? "Totaal" : "Totaal te betalen", tLinks + 14 * PX, y + 12 * PX + 3, { font: f.bold, grootte: 13, kleur: WIT });
 	tekst(geld(factuur.totaal), RECHTS - 14 * PX, y + 12 * PX + 3, { font: f.bold, grootte: 13, kleur: WIT, rechts: true });
 
 	// betaallink van Mollie: een rode knop onder het totaal, klikbaar in de PDF
-	if (factuur.betaallink) {
+	if (factuur.betaallink && !credit) {
 		const knop = 26;
 		y -= knop + 8;
 		p.drawRectangle({ x: tLinks, y, width: RECHTS - tLinks, height: knop, color: ROOD });
@@ -197,14 +201,22 @@ export async function maakPdf(factuur, bedrijf, letters) {
 	const onder = 16 * MM;
 	const bedrijfsregels = [`KvK: ${bedrijf.kvk}`, `Btw-id: ${bedrijf.btw}`, `IBAN: ${bedrijf.iban}`];
 	let vy = onder + 90;
-	tekst("Bedankt voor de fijne samenwerking!", LINKS, vy, { font: f.bold, grootte: 12, kleur: ROOD });
+	tekst(credit ? `Factuur ${credit.voor} vervalt` : "Bedankt voor de fijne samenwerking!", LINKS, vy, { font: f.bold, grootte: 12, kleur: ROOD });
 	vy -= 6 * PX + 9.5 * 1.45;
 	vy = alinea(
-		[
-			{ t: `Graag het totaalbedrag binnen ${factuur.betaaltermijn ?? 14} dagen overmaken op` },
-			{ t: bedrijf.iban, font: f.bold },
-			{ t: `t.n.v. ${bedrijf.tnv}, onder vermelding van factuurnummer ${factuur.nummer}.` },
-		],
+		credit
+			? [
+					{
+						t: credit.betaald
+							? `Deze creditfactuur draait factuur ${credit.voor} terug. Je had die al betaald; het bedrag krijg je binnen ${factuur.betaaltermijn ?? 14} dagen van ons terug.`
+							: `Deze creditfactuur draait factuur ${credit.voor} terug. Die hoef je dus niet meer te betalen.`,
+					},
+				]
+			: [
+					{ t: `Graag het totaalbedrag binnen ${factuur.betaaltermijn ?? 14} dagen overmaken op` },
+					{ t: bedrijf.iban, font: f.bold },
+					{ t: `t.n.v. ${bedrijf.tnv}, onder vermelding van factuurnummer ${factuur.nummer}.` },
+				],
 		LINKS,
 		vy,
 		voetBreed,
