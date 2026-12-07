@@ -391,7 +391,7 @@
 
 .agenda-punt {
   display: grid;
-  grid-template-columns: 5.5rem minmax(0, 1fr) auto;
+  grid-template-columns: 5.5rem minmax(0, 1fr) auto 2.5rem;
   gap: var(--space-md);
   align-items: baseline;
   padding: var(--space-sm) 0;
@@ -427,6 +427,12 @@
   font-variant-numeric: tabular-nums;
   text-align: right;
   white-space: nowrap;
+}
+
+/* prullenbak rechts; een lege cel houdt de bedragen in één kolom */
+.agenda-actie {
+  align-self: center;
+  margin: calc(-1 * var(--space-2xs)) 0;
 }
 
 .agenda-punt[data-soort="klant"] .agenda-bedrag {

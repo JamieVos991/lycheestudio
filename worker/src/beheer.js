@@ -5,6 +5,7 @@
 //   POST /admin/factuur/betaald  factuur als (on)betaald markeren
 //   POST /admin/factuur/nu       de factuur van deze maand meteen versturen
 //   POST /admin/factuur/verwijder  factuur weghalen
+//   POST /admin/factuur/overslaan  een geplande maandfactuur één maand overslaan
 //   POST /admin/factuur/los      een losse factuur (bijv. oplevering) maken en meteen versturen
 //   POST /admin/kosten           vaste kosten toevoegen of wijzigen
 //   POST /admin/kosten/verwijder vaste kosten verwijderen
@@ -86,16 +87,18 @@ const totaalVan = (klant) => {
 
 async function overzicht(request, env) {
 	await sessie(request, env);
-	const [klanten, facturen, kosten, koers] = await Promise.all([
+	const [klanten, facturen, overgeslagen, kosten, koers] = await Promise.all([
 		env.DB.prepare("SELECT * FROM klanten ORDER BY naam").all(),
 		env.DB.prepare("SELECT * FROM facturen WHERE verstuurd_op IS NOT NULL ORDER BY nummer DESC").all(),
+		env.DB.prepare("SELECT klant_id, maand FROM overslaan").all(),
 		env.DB.prepare("SELECT * FROM kosten ORDER BY naam").all(),
 		dollarKoers(),
 	]);
 
 	const nu = vandaag();
 	const tot = plusDagen(nu, VENSTER);
-	const verstuurd = new Set(facturen.results.map((f) => `${f.klant_id}|${f.maand}`));
+	// verstuurde en overgeslagen maanden krijgen geen (nieuwe) automatische factuur
+	const verstuurd = new Set([...facturen.results, ...overgeslagen.results].map((f) => `${f.klant_id}|${f.maand}`));
 	const klantenLijst = klanten.results.map(klantUitRij).map((k) => ({
 		...k,
 		totaal: totaalVan(k),
@@ -107,10 +110,10 @@ async function overzicht(request, env) {
 		// openstaande facturen, te late altijd, ook buiten het venster
 		...facturen.results
 			.filter((f) => !f.betaald_op && f.vervaldatum <= tot)
-			.map((f) => ({ datum: f.vervaldatum, soort: "klant", titel: `${f.klant_naam} betaalt ${f.nummer}`, bedrag: f.totaal, teLaat: f.vervaldatum < nu })),
+			.map((f) => ({ datum: f.vervaldatum, soort: "klant", titel: `${f.klant_naam} betaalt ${f.nummer}`, nummer: f.nummer, bedrag: f.totaal, teLaat: f.vervaldatum < nu })),
 		...klantenLijst
 			.filter((k) => k.volgende && k.volgende <= tot)
-			.map((k) => ({ datum: k.volgende, soort: "factuur", titel: `Factuur naar ${k.naam}`, bedrag: k.totaal })),
+			.map((k) => ({ datum: k.volgende, soort: "factuur", titel: `Factuur naar ${k.naam}`, klant_id: k.id, maand: k.volgende.slice(0, 7), bedrag: k.totaal })),
 		...belastingDeadlines(Number(nu.slice(0, 4)))
 			.filter((b) => b.datum >= nu && b.datum <= tot)
 			.map((b) => ({ ...b, soort: "belasting" })),
@@ -187,7 +190,10 @@ async function verwijderKlant(request, env) {
 	const { id } = await request.json().catch(() => ({}));
 	const heeftFacturen = await env.DB.prepare("SELECT 1 FROM facturen WHERE klant_id = ?1 LIMIT 1").bind(String(id)).first();
 	if (heeftFacturen) throw new Afwijzing(409, "Deze klant heeft facturen; zet de klant op pauze in plaats van verwijderen");
-	await env.DB.prepare("DELETE FROM klanten WHERE id = ?1").bind(String(id)).run();
+	await env.DB.batch([
+		env.DB.prepare("DELETE FROM klanten WHERE id = ?1").bind(String(id)),
+		env.DB.prepare("DELETE FROM overslaan WHERE klant_id = ?1").bind(String(id)),
+	]);
 }
 
 async function markeerBetaald(request, env) {
@@ -232,6 +238,17 @@ async function verstuurNu(request, env) {
 	}
 	if (!nummer) throw new Afwijzing(409, "De factuur van deze maand is al verstuurd");
 	return { nummer };
+}
+
+// één geplande maandfactuur overslaan; de maanden daarna gaan gewoon door
+async function slaOver(request, env) {
+	await sessie(request, env);
+	const invoer = await request.json().catch(() => ({}));
+	const maand = String(invoer.maand ?? "");
+	if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(maand)) throw new Afwijzing(422, "Ongeldige maand");
+	const klant = await env.DB.prepare("SELECT 1 FROM klanten WHERE id = ?1").bind(String(invoer.klant_id ?? "")).first();
+	if (!klant) throw new Afwijzing(404, "Klant niet gevonden");
+	await env.DB.prepare("INSERT OR IGNORE INTO overslaan (klant_id, maand) VALUES (?1, ?2)").bind(String(invoer.klant_id), maand).run();
 }
 
 // een losse factuur, bijvoorbeeld de oplevering van een website, met aantallen en eventueel korting
@@ -318,6 +335,7 @@ export const BEHEER_ROUTES = {
 	"POST /admin/factuur/nu": verstuurNu,
 	"POST /admin/factuur/verwijder": verwijderFactuur,
 	"POST /admin/factuur/los": losseFactuur,
+	"POST /admin/factuur/overslaan": slaOver,
 	"POST /admin/kosten": bewaarKosten,
 	"POST /admin/kosten/verwijder": verwijderKosten,
 };

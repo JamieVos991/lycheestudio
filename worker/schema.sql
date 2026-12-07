@@ -47,3 +47,10 @@ CREATE TABLE IF NOT EXISTS kosten (
 	maand INTEGER, -- maand van afschrijven, alleen bij periode jaar
 	actief INTEGER NOT NULL DEFAULT 1
 );
+
+-- maanden waarin een klant geen automatische factuur krijgt (overgeslagen in de agenda)
+CREATE TABLE IF NOT EXISTS overslaan (
+	klant_id TEXT NOT NULL,
+	maand TEXT NOT NULL, -- 2027-01
+	PRIMARY KEY (klant_id, maand)
+);

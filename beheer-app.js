@@ -101,6 +101,13 @@ export async function start(pagina, api) {
 						<p class="agenda-soort">${p.teLaat ? "Te laat, vervallen op " + datumMetJaar(p.datum) : SOORT[p.soort]}</p>
 					</div>
 					<p class="agenda-bedrag">${p.bedrag != null ? (p.soort === "kosten" ? "− " : "") + geld(p.bedrag, p.valuta) : ""}</p>
+					<p class="agenda-actie">${
+						p.nummer
+							? `<button type="button" class="knop-icoon" title="Factuur verwijderen" data-verwijder-factuur="${ontsnap(p.nummer)}">${PRULLENBAK}<span class="verborgen">Factuur ${ontsnap(p.nummer)} verwijderen</span></button>`
+							: p.soort === "factuur"
+								? `<button type="button" class="knop-icoon" title="Deze factuur overslaan" data-overslaan="${ontsnap(p.klant_id)}" data-maand="${p.maand}">${PRULLENBAK}<span class="verborgen">${ontsnap(p.titel)} van ${maandNaam(p.maand)} overslaan</span></button>`
+								: ""
+					}</p>
 				</li>`;
 			})
 			.join("");
@@ -199,10 +206,8 @@ export async function start(pagina, api) {
 		}
 	});
 
-	// ---- factuur verwijderen ----
-	$("[data-facturen]").addEventListener("click", async (e) => {
-		const knop = e.target.closest("[data-verwijder-factuur]");
-		if (!knop) return;
+	// ---- factuur verwijderen, vanuit Facturen of de agenda ----
+	async function verwijderFactuur(knop) {
 		const f = gegevens.facturen.find((f) => f.nummer === knop.dataset.verwijderFactuur);
 		const [jaar] = f.nummer.split("-");
 		const laatste = !gegevens.facturen.some((g) => g.nummer.startsWith(`${jaar}-`) && g.nummer > f.nummer);
@@ -224,6 +229,33 @@ export async function start(pagina, api) {
 			await api("/admin/factuur/verwijder", { nummer: f.nummer });
 			await laad();
 			gelukt.textContent = `Factuur ${f.nummer} is verwijderd.`;
+			gelukt.hidden = false;
+		} catch (err) {
+			knop.disabled = false;
+			knop.removeAttribute("aria-busy");
+			fout.textContent = err.message;
+			fout.hidden = false;
+		}
+	}
+	for (const doos of [$("[data-facturen]"), $("[data-agenda]")])
+		doos.addEventListener("click", (e) => {
+			const knop = e.target.closest("[data-verwijder-factuur]");
+			if (knop) verwijderFactuur(knop);
+		});
+
+	// ---- een geplande maandfactuur overslaan, vanuit de agenda ----
+	$("[data-agenda]").addEventListener("click", async (e) => {
+		const knop = e.target.closest("[data-overslaan]");
+		if (!knop) return;
+		const k = gegevens.klanten.find((k) => k.id === knop.dataset.overslaan);
+		const maand = maandNaam(knop.dataset.maand);
+		if (!confirm(`De factuur van ${maand} voor ${k.naam} (${geld(k.totaal)}) overslaan? Die gaat dan niet automatisch de deur uit. De maanden daarna gaan gewoon door.`)) return;
+		knop.disabled = true;
+		knop.setAttribute("aria-busy", "true");
+		try {
+			await api("/admin/factuur/overslaan", { klant_id: k.id, maand: knop.dataset.maand });
+			await laad();
+			gelukt.textContent = `De factuur van ${maand} voor ${k.naam} wordt overgeslagen.`;
 			gelukt.hidden = false;
 		} catch (err) {
 			knop.disabled = false;

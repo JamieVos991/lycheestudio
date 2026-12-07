@@ -204,7 +204,12 @@ export async function maandrun(env) {
 	const missend = ontbrekend(env);
 	if (missend.length) throw new Error(`bedrijfsgegevens ontbreken in wrangler.toml: ${missend.join(", ")}`);
 
-	const { results } = await env.DB.prepare("SELECT * FROM klanten WHERE actief = 1").all();
+	// klanten die deze maand overgeslagen zijn, krijgen geen factuur
+	const { results } = await env.DB.prepare(
+		"SELECT * FROM klanten WHERE actief = 1 AND id NOT IN (SELECT klant_id FROM overslaan WHERE maand = ?1)",
+	)
+		.bind(datum.slice(0, 7))
+		.all();
 	const fouten = [];
 	for (const klant of results.map(klantUitRij).filter((k) => isAanDeBeurt(k, datum))) {
 		try {
