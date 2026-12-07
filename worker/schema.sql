@@ -31,6 +31,10 @@ CREATE TABLE IF NOT EXISTS facturen (
 	verstuurd_op TEXT, -- leeg zolang het versturen niet gelukt is
 	betaald_op TEXT,
 	betaald_via TEXT, -- mollie als de betaallink betaald is, leeg als je hem zelf afvinkt
+	pdf BLOB, -- precies de PDF die de klant kreeg
+	subtotaal INTEGER, -- centen zonder btw
+	btw INTEGER, -- tarief: 21, 9 of 0
+	btw_bedrag INTEGER, -- centen
 	UNIQUE (klant_id, maand)
 );
 
@@ -48,6 +52,7 @@ CREATE TABLE IF NOT EXISTS kosten (
 	periode TEXT NOT NULL DEFAULT 'maand', -- maand of jaar
 	dag INTEGER NOT NULL DEFAULT 1, -- dag van afschrijven
 	maand INTEGER, -- maand van afschrijven, alleen bij periode jaar
+	vanaf TEXT, -- eerste afschrijving (JJJJ-MM-DD), leeg = gewoon doorlopend
 	actief INTEGER NOT NULL DEFAULT 1
 );
 
@@ -56,4 +61,12 @@ CREATE TABLE IF NOT EXISTS overslaan (
 	klant_id TEXT NOT NULL,
 	maand TEXT NOT NULL, -- 2027-01
 	PRIMARY KEY (klant_id, maand)
+);
+
+-- inlogcodes per mail, de tweede stap bij inloggen
+CREATE TABLE IF NOT EXISTS inlogcodes (
+	id TEXT PRIMARY KEY,
+	code_hash TEXT NOT NULL,
+	verloopt INTEGER NOT NULL, -- unix-seconden
+	pogingen INTEGER NOT NULL DEFAULT 0
 );

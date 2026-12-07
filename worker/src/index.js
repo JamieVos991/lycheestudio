@@ -1,6 +1,6 @@
 // Mail-API van lychees.studio, draait als Cloudflare Worker en verstuurt via Resend.
 //   POST /contact       contactformulier, mail naar ONTVANGER
-//   POST /login         inloggen voor de beheerpagina (zie admin.js)
+//   POST /login         inloggen voor de beheerpagina, daarna /login/code (zie admin.js)
 //   GET  /admin/sessie  controleert of een beheerder ingelogd is
 //   /admin/...          klanten, facturen en vaste kosten (zie beheer.js)
 //   POST /mollie        Mollie meldt een betaling (zie mollie.js); komt niet van de eigen site
@@ -10,7 +10,7 @@
 // De sleutels staan als geheim in Cloudflare (RESEND_API_KEY, TURNSTILE_SECRET,
 // ADMIN_WACHTWOORD, SESSIE_SLEUTEL en eventueel MOLLIE_API_KEY), niet in de code.
 import { Afwijzing } from "./afwijzing.js";
-import { inloggen, sessie } from "./admin.js";
+import { inloggen, inlogcode, sessie } from "./admin.js";
 import { BEHEER_ROUTES } from "./beheer.js";
 import { maandrun } from "./facturen.js";
 import { mollieWebhook } from "./mollie.js";
@@ -102,6 +102,7 @@ const ROUTES = {
 		await contact(invoer, request, env);
 	},
 	"POST /login": inloggen,
+	"POST /login/code": inlogcode,
 	"GET /admin/sessie": sessie,
 	...BEHEER_ROUTES,
 };
@@ -138,7 +139,15 @@ export default {
 		if (!route) return antwoord(404, "Niet gevonden", herkomst);
 
 		try {
-			return antwoord(200, "", herkomst, await route(request, env));
+			const uitkomst = await route(request, env);
+			// een bestand (PDF, zip) gaat zoals het is, met de CORS-kop erbij
+			if (uitkomst instanceof Response) {
+				uitkomst.headers.set("Access-Control-Allow-Origin", herkomst);
+				uitkomst.headers.set("Vary", "Origin");
+				uitkomst.headers.set("X-Content-Type-Options", "nosniff");
+				return uitkomst;
+			}
+			return antwoord(200, "", herkomst, uitkomst);
 		} catch (fout) {
 			if (fout instanceof Afwijzing) return antwoord(fout.status, fout.message, herkomst);
 			console.error(fout);

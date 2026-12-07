@@ -7,11 +7,15 @@
 //   POST /admin/factuur/verwijder  factuur weghalen
 //   POST /admin/factuur/overslaan  een geplande maandfactuur één maand overslaan
 //   POST /admin/factuur/los      een losse factuur (bijv. oplevering) maken en meteen versturen
+//   GET  /admin/factuur/pdf?nummer=  de PDF zoals de klant hem kreeg
+//   POST /admin/factuur/opnieuw  een verstuurde factuur nog een keer mailen
+//   GET  /admin/export?jaar=     alle facturen van een jaar: CSV en PDF's in één zip
 //   POST /admin/kosten           vaste kosten toevoegen of wijzigen
 //   POST /admin/kosten/verwijder vaste kosten verwijderen
 import { Afwijzing } from "./afwijzing.js";
 import { sessie } from "./admin.js";
-import { klantUitRij, ontbrekend, factuurdagIn, factureer, verstuurLos } from "./facturen.js";
+import { klantUitRij, ontbrekend, factuurdagIn, factureer, verstuurLos, verstuurOpnieuw } from "./facturen.js";
+import { maakZip } from "./zip.js";
 import { vandaag, plusDagen, opDag } from "./tijd.js";
 import { archiveerBetaallink } from "./mollie.js";
 
@@ -52,6 +56,33 @@ function belastingDeadlines(jaar) {
 	]);
 }
 
+// alle kolommen van een factuur behalve de PDF
+const KOLOMMEN =
+	"nummer, klant_id, klant_naam, soort, maand, omschrijving, totaal, subtotaal, btw, btw_bedrag, datum, vervaldatum, betaallink, verstuurd_op, betaald_op, betaald_via";
+
+// omzet en btw per kwartaal (op factuurdatum), per tarief, voor de aangifte
+function btwPerKwartaal(facturen) {
+	const kwartalen = new Map();
+	for (const f of facturen) {
+		const jaar = Number(f.datum.slice(0, 4));
+		const kwartaal = Math.ceil(Number(f.datum.slice(5, 7)) / 3);
+		const sleutel = `${jaar}-Q${kwartaal}`;
+		if (!kwartalen.has(sleutel)) {
+			// de aangifte moet binnen zijn op de laatste dag van de maand na het kwartaal
+			const deadline = kwartaal === 4 ? `${jaar + 1}-01-31` : `${jaar}-${["04-30", "07-31", "10-31"][kwartaal - 1]}`;
+			kwartalen.set(sleutel, { jaar, kwartaal, deadline, aantal: 0, omzet: 0, btw: 0, tarieven: {} });
+		}
+		const k = kwartalen.get(sleutel);
+		const t = (k.tarieven[f.btw] ??= { omzet: 0, btw: 0 });
+		k.aantal++;
+		k.omzet += f.subtotaal;
+		k.btw += f.btw_bedrag;
+		t.omzet += f.subtotaal;
+		t.btw += f.btw_bedrag;
+	}
+	return [...kwartalen.values()].sort((a, b) => b.jaar - a.jaar || b.kwartaal - a.kwartaal);
+}
+
 // de afschrijfdatums van één post binnen het venster
 function afschrijvingen(kost, van, tot) {
 	const [jaar, maand] = van.split("-").map(Number);
@@ -62,7 +93,8 @@ function afschrijvingen(kost, van, tot) {
 		if (kost.periode === "jaar" && m !== kost.maand) continue;
 		datums.push(opDag(j, m, kost.dag));
 	}
-	return datums.filter((d) => d >= van && d <= tot);
+	// een kost met een startdatum telt pas vanaf die datum mee
+	return datums.filter((d) => d >= van && d <= tot && (!kost.vanaf || d >= kost.vanaf));
 }
 
 // de eerstvolgende factuurdatum van een klant die nog niet verstuurd is
@@ -90,7 +122,8 @@ async function overzicht(request, env) {
 	await sessie(request, env);
 	const [klanten, facturen, overgeslagen, kosten, koers] = await Promise.all([
 		env.DB.prepare("SELECT * FROM klanten ORDER BY naam").all(),
-		env.DB.prepare("SELECT * FROM facturen WHERE verstuurd_op IS NOT NULL ORDER BY nummer DESC").all(),
+		// zonder de PDF zelf, wel of hij er is
+		env.DB.prepare(`SELECT ${KOLOMMEN}, pdf IS NOT NULL AS heeft_pdf FROM facturen WHERE verstuurd_op IS NOT NULL ORDER BY nummer DESC`).all(),
 		env.DB.prepare("SELECT klant_id, maand FROM overslaan").all(),
 		env.DB.prepare("SELECT * FROM kosten ORDER BY naam").all(),
 		dollarKoers(),
@@ -134,7 +167,8 @@ async function overzicht(request, env) {
 		vandaag: nu,
 		ontbrekend: ontbrekend(env),
 		agenda,
-		facturen: facturen.results,
+		facturen: facturen.results.map((f) => ({ ...f, heeft_pdf: f.heeft_pdf === 1 })),
+		btw: btwPerKwartaal(facturen.results),
 		klanten: klantenLijst,
 		kosten: kosten.results.map((k) => ({ ...k, actief: k.actief === 1 })),
 		kostenPerMaand: perMaand.includes(null) ? null : Math.round(perMaand.reduce((a, b) => a + b, 0)),
@@ -243,6 +277,84 @@ async function verstuurNu(request, env) {
 	return { nummer };
 }
 
+const pdfAntwoord = (inhoud, naam, soort) =>
+	new Response(inhoud, {
+		headers: {
+			"Content-Type": soort,
+			"Content-Disposition": `attachment; filename="${naam}"`,
+			"Cache-Control": "no-store",
+		},
+	});
+
+async function factuurPdf(request, env) {
+	await sessie(request, env);
+	const nummer = new URL(request.url).searchParams.get("nummer") ?? "";
+	const rij = await env.DB.prepare("SELECT pdf FROM facturen WHERE nummer = ?1 AND verstuurd_op IS NOT NULL").bind(nummer).first();
+	if (!rij) throw new Afwijzing(404, "Factuur niet gevonden");
+	if (!rij.pdf) throw new Afwijzing(404, "Van deze factuur is geen PDF bewaard");
+	return pdfAntwoord(new Uint8Array(rij.pdf), `Factuur ${nummer}.pdf`, "application/pdf");
+}
+
+async function opnieuwVersturen(request, env) {
+	await sessie(request, env);
+	const nummer = String((await request.json().catch(() => ({}))).nummer ?? "");
+	let uitslag;
+	try {
+		uitslag = await verstuurOpnieuw(env, nummer);
+	} catch (fout) {
+		console.error("opnieuw versturen mislukt", fout);
+		throw new Afwijzing(502, "Versturen mislukt, probeer het later opnieuw");
+	}
+	if (uitslag === "onbekend") throw new Afwijzing(404, "Factuur niet gevonden");
+	if (uitslag === "geen-pdf") throw new Afwijzing(409, "Van deze factuur is geen PDF bewaard, die kan niet opnieuw");
+}
+
+// bedragen voor de boekhouder: decimale komma, geen euroteken
+const centen = (c) => (c == null ? "" : (c / 100).toFixed(2).replace(".", ","));
+const cel = (waarde) => {
+	const t = String(waarde ?? "");
+	return /[";\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+};
+
+async function exporteer(request, env) {
+	await sessie(request, env);
+	const jaar = new URL(request.url).searchParams.get("jaar") ?? "";
+	if (!/^\d{4}$/.test(jaar)) throw new Afwijzing(422, "Kies een jaar");
+	const { results } = await env.DB.prepare(
+		`SELECT ${KOLOMMEN}, pdf FROM facturen WHERE verstuurd_op IS NOT NULL AND datum LIKE ?1 || '-%' ORDER BY nummer`,
+	)
+		.bind(jaar)
+		.all();
+	if (!results.length) throw new Afwijzing(404, `Geen facturen in ${jaar}`);
+
+	const kop = ["Factuurnummer", "Factuurdatum", "Vervaldatum", "Klant", "Omschrijving", "Bedrag excl. btw", "Btw %", "Btw", "Totaal", "Betaald op", "Betaald via", "Bestand"];
+	const regels = results.map((f) =>
+		[
+			f.nummer,
+			f.datum,
+			f.vervaldatum,
+			f.klant_naam,
+			f.soort === "maand" ? `Maandfactuur ${f.maand}` : f.omschrijving,
+			centen(f.subtotaal),
+			f.btw,
+			centen(f.btw_bedrag),
+			centen(f.totaal),
+			f.betaald_op ?? "",
+			f.betaald_op ? (f.betaald_via === "mollie" ? "Mollie" : "Bank") : "",
+			f.pdf ? `Factuur ${f.nummer}.pdf` : "geen PDF bewaard",
+		]
+			.map(cel)
+			.join(";"),
+	);
+	// met BOM, zodat Excel de euro's en accenten goed leest
+	const csv = new TextEncoder().encode(`\ufeff${[kop.join(";"), ...regels].join("\r\n")}\r\n`);
+	const zip = maakZip([
+		{ naam: `facturen-${jaar}.csv`, inhoud: csv },
+		...results.filter((f) => f.pdf).map((f) => ({ naam: `Factuur ${f.nummer}.pdf`, inhoud: new Uint8Array(f.pdf) })),
+	]);
+	return pdfAntwoord(zip, `Facturen ${jaar}.zip`, "application/zip");
+}
+
 // één geplande maandfactuur overslaan; de maanden daarna gaan gewoon door
 async function slaOver(request, env) {
 	await sessie(request, env);
@@ -311,14 +423,16 @@ async function bewaarKosten(request, env) {
 	const maand = periode === "jaar" ? Number(invoer.maand) : null;
 	if (!Number.isInteger(dag) || dag < 1 || dag > 31) throw new Afwijzing(422, "Kies een dag van 1 tot en met 31");
 	if (periode === "jaar" && (!Number.isInteger(maand) || maand < 1 || maand > 12)) throw new Afwijzing(422, "Kies de maand van afschrijven");
-	const waarden = [naam, bedragInCenten(invoer.bedrag, "Vul een geldig bedrag in"), valuta, periode, dag, maand, invoer.actief === false ? 0 : 1];
+	const vanaf = String(invoer.vanaf ?? "") || null;
+	if (vanaf && (!DATUM.test(vanaf) || Number.isNaN(Date.parse(vanaf)))) throw new Afwijzing(422, "Ongeldige datum van de eerste afschrijving");
+	const waarden = [naam, bedragInCenten(invoer.bedrag, "Vul een geldig bedrag in"), valuta, periode, dag, maand, invoer.actief === false ? 0 : 1, vanaf];
 
 	if (invoer.id) {
-		await env.DB.prepare("UPDATE kosten SET naam = ?1, bedrag = ?2, valuta = ?3, periode = ?4, dag = ?5, maand = ?6, actief = ?7 WHERE id = ?8")
+		await env.DB.prepare("UPDATE kosten SET naam = ?1, bedrag = ?2, valuta = ?3, periode = ?4, dag = ?5, maand = ?6, actief = ?7, vanaf = ?8 WHERE id = ?9")
 			.bind(...waarden, Number(invoer.id))
 			.run();
 	} else {
-		await env.DB.prepare("INSERT INTO kosten (naam, bedrag, valuta, periode, dag, maand, actief) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)")
+		await env.DB.prepare("INSERT INTO kosten (naam, bedrag, valuta, periode, dag, maand, actief, vanaf) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)")
 			.bind(...waarden)
 			.run();
 	}
@@ -339,6 +453,9 @@ export const BEHEER_ROUTES = {
 	"POST /admin/factuur/verwijder": verwijderFactuur,
 	"POST /admin/factuur/los": losseFactuur,
 	"POST /admin/factuur/overslaan": slaOver,
+	"GET /admin/factuur/pdf": factuurPdf,
+	"POST /admin/factuur/opnieuw": opnieuwVersturen,
+	"GET /admin/export": exporteer,
 	"POST /admin/kosten": bewaarKosten,
 	"POST /admin/kosten/verwijder": verwijderKosten,
 };

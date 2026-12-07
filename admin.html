@@ -19,6 +19,7 @@
           <a href="#facturen">Facturen</a>
           <a href="#klanten">Klanten</a>
           <a href="#kosten">Vaste kosten</a>
+          <a href="#btw">Btw en export</a>
         </nav>
         <p class="app-gebruiker"><span data-gebruiker></span></p>
         <button type="button" class="knop knop-stil knop-klein" data-uitloggen>Uitloggen</button>
@@ -66,6 +67,28 @@
             <button type="button" class="knop knop-klein" data-nieuw="kosten">Kosten toevoegen</button>
           </div>
           <div data-kosten></div>
+        </section>
+
+        <section id="btw" class="app-tab" aria-labelledby="btw-kop" hidden>
+          <div class="app-kop">
+            <div>
+              <h1 id="btw-kop">Btw per kwartaal</h1>
+              <p class="app-sub">Omzet en btw van je verstuurde facturen, op factuurdatum, klaar voor je aangifte</p>
+            </div>
+          </div>
+          <div data-btw></div>
+          <p class="voetnoot">Je voorbelasting (de btw op je eigen kosten, rubriek 5b) staat hier niet in; die haal je uit je bonnetjes.</p>
+
+          <div class="app-kop app-kop-los">
+            <div>
+              <h2 id="export-kop">Export voor je boekhouder</h2>
+              <p class="app-sub">Alle facturen van een jaar als CSV, met de PDF's erbij in één zip</p>
+            </div>
+          </div>
+          <form class="export" data-export novalidate aria-labelledby="export-kop">
+            <p><label for="export-jaar">Jaar</label><select id="export-jaar" name="jaar"></select></p>
+            <button type="submit" class="knop knop-klein">Zip downloaden</button>
+          </form>
         </section>
       </main>
     </div>
@@ -176,6 +199,11 @@
           <label for="v-maand">In de maand</label>
           <select id="v-maand" name="maand"></select>
         </p>
+        <p>
+          <label for="v-vanaf">Eerste afschrijving</label>
+          <input id="v-vanaf" name="vanaf" type="date" aria-describedby="v-vanaf-uitleg" />
+        </p>
+        <small class="formulier-uitleg" id="v-vanaf-uitleg">Niet verplicht. Voor iets wat je al vooruit betaald hebt, zoals een domein voor een paar jaar.</small>
         <p class="formulier-vink"><input id="v-actief" name="actief" type="checkbox" checked /><label for="v-actief">Loopt nog</label></p>
         <output class="formulier-fout" role="alert"></output>
         <div class="formulier-knoppen">

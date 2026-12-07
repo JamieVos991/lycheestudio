@@ -20,9 +20,30 @@ async function vraag(pad, opties = {}) {
 
 const huidigeSessie = (token) => vraag("/admin/sessie", { headers: { Authorization: `Bearer ${token}` } });
 
+// knop tijdens een verzoek uit, met een tekst die zegt wat er gebeurt
+async function bezig(knop, tekst, werk) {
+	const was = knop.textContent;
+	knop.disabled = true;
+	knop.setAttribute("aria-busy", "true");
+	knop.textContent = tekst;
+	try {
+		return await werk();
+	} finally {
+		knop.disabled = false;
+		knop.removeAttribute("aria-busy");
+		knop.textContent = was;
+	}
+}
+
+const post = (pad, gegevens) =>
+	vraag(pad, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(gegevens) });
+
 async function loginPagina(form) {
 	const melding = form.querySelector("output");
 	const knop = form.querySelector("button");
+	const codeForm = document.querySelector("#code-form");
+	const codeMelding = codeForm.querySelector("output");
+	let id = null;
 
 	// al ingelogd: meteen door
 	const token = leesToken();
@@ -35,30 +56,59 @@ async function loginPagina(form) {
 		}
 	}
 
+	// stap 1: gebruikersnaam en wachtwoord, daarna komt er een code per mail
 	form.addEventListener("submit", async (e) => {
 		e.preventDefault();
 		melding.textContent = "";
 		for (const veld of [form.gebruiker, form.wachtwoord]) veld.removeAttribute("aria-invalid");
-		knop.disabled = true;
-		knop.setAttribute("aria-busy", "true");
-		knop.textContent = "Bezig met inloggen";
 		try {
-			const { token } = await vraag("/login", {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ gebruiker: form.gebruiker.value, wachtwoord: form.wachtwoord.value }),
-			});
+			const uitkomst = await bezig(knop, "Bezig met inloggen", () =>
+				post("/login", { gebruiker: form.gebruiker.value, wachtwoord: form.wachtwoord.value }),
+			);
+			// een Worker zonder inlogcode geeft meteen een token
+			if (uitkomst.token) {
+				sessionStorage.setItem(OPSLAG, uitkomst.token);
+				return location.replace("/admin.html");
+			}
+			id = uitkomst.id;
+			form.wachtwoord.value = "";
+			form.hidden = true;
+			codeForm.hidden = false;
+			codeForm.code.focus();
+		} catch (fout) {
+			melding.textContent = fout.message;
+			if (fout.status === 401 || fout.status === 422) {
+				for (const veld of [form.gebruiker, form.wachtwoord]) veld.setAttribute("aria-invalid", "true");
+			}
+			form.wachtwoord.select();
+		}
+	});
+
+	// stap 2: de code uit de mail
+	codeForm.addEventListener("submit", async (e) => {
+		e.preventDefault();
+		codeMelding.textContent = "";
+		codeForm.code.removeAttribute("aria-invalid");
+		try {
+			const { token } = await bezig(codeForm.querySelector("[type=submit]"), "Bezig met controleren", () =>
+				post("/login/code", { id, code: codeForm.code.value }),
+			);
 			sessionStorage.setItem(OPSLAG, token);
 			location.replace("/admin.html");
 		} catch (fout) {
-			melding.textContent = fout.message;
-			for (const veld of [form.gebruiker, form.wachtwoord]) veld.setAttribute("aria-invalid", "true");
-			form.wachtwoord.select();
-		} finally {
-			knop.disabled = false;
-			knop.removeAttribute("aria-busy");
-			knop.textContent = "Inloggen";
+			codeMelding.textContent = fout.message;
+			codeForm.code.setAttribute("aria-invalid", "true");
+			codeForm.code.select();
 		}
+	});
+
+	codeForm.querySelector("[data-opnieuw]").addEventListener("click", () => {
+		id = null;
+		codeForm.reset();
+		codeMelding.textContent = "";
+		codeForm.hidden = true;
+		form.hidden = false;
+		form.wachtwoord.focus();
 	});
 }
 
@@ -89,6 +139,21 @@ async function adminPagina(pagina) {
 			if (fout.status === 401) uitloggen();
 			throw fout;
 		}
+	};
+	// een bestand (PDF of zip) ophalen en downloaden
+	api.download = async (pad, naam) => {
+		const res = await fetch(API + pad, { headers: { Authorization: `Bearer ${token}` } });
+		if (res.status === 401) uitloggen();
+		if (!res.ok) {
+			const inhoud = await res.json().catch(() => ({}));
+			throw new Error(inhoud.errors?.[0]?.message ?? "Downloaden mislukt");
+		}
+		const url = URL.createObjectURL(await res.blob());
+		const link = Object.assign(document.createElement("a"), { href: url, download: naam });
+		document.body.append(link);
+		link.click();
+		link.remove();
+		setTimeout(() => URL.revokeObjectURL(url), 10_000);
 	};
 	const { start } = await import("./beheer-app.js");
 	await start(pagina, api);

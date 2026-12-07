@@ -69,11 +69,25 @@
   color: var(--color-ink-2);
 }
 
+#login-code {
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-lg);
+}
+
 /* Formulier */
 
 #login-form,
+#code-form,
 .formulier {
   display: flex;
+
+  &[hidden] {
+    display: none;
+  }
+
+  > .knop-tekst {
+    align-self: flex-start;
+  }
   flex-direction: column;
   gap: var(--space-md);
 
@@ -497,6 +511,78 @@
   tr[data-uit] td {
     color: var(--color-muted);
   }
+
+  /* btw: één blok per kwartaal, met de som eronder als er meer tarieven zijn */
+  tbody.kwartaal th {
+    vertical-align: top;
+    font-weight: 600;
+  }
+
+  tbody.kwartaal td[rowspan] {
+    vertical-align: top;
+  }
+
+  /* de rijen onder de kwartaalnaam beginnen niet tegen de rand */
+  tbody.kwartaal tr + tr td:first-child {
+    padding-left: var(--space-sm);
+  }
+
+  .tabel-sub {
+    display: block;
+    font-size: var(--text-sm);
+    font-weight: 400;
+    color: var(--color-muted);
+  }
+
+  .tabel-som td {
+    font-weight: 600;
+  }
+}
+
+/* meerdere icoonknoppen naast elkaar in een rij */
+.acties {
+  display: inline-flex;
+  gap: var(--space-3xs);
+  justify-content: flex-end;
+}
+
+/* tweede kop op een tab, met lucht erboven */
+.app-kop-los {
+  margin-top: var(--space-2xl);
+}
+
+.export {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+
+  p {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2xs);
+  }
+
+  label {
+    font-size: var(--text-sm);
+    font-weight: 500;
+    color: var(--color-ink-2);
+  }
+
+  select {
+    min-height: 40px;
+    min-width: 8rem;
+    padding: 0 var(--space-sm);
+    background: var(--color-paper);
+    color: var(--color-ink);
+    border: 1px solid var(--color-muted);
+    border-radius: var(--radius-card);
+
+    &:focus-visible {
+      outline: 2px solid var(--color-focus);
+      outline-offset: 2px;
+    }
+  }
 }
 
 .label-fout,
@@ -783,6 +869,24 @@ input[type="checkbox"] {
 
   &:active {
     background: var(--color-paper-3);
+  }
+
+  /* downloaden en mailen zijn niet gevaarlijk: geen rode kleur */
+  &:is([data-pdf], [data-opnieuw]) {
+    @media (hover: hover) {
+      &:hover {
+        color: var(--color-ink);
+      }
+    }
+
+    &:focus-visible {
+      color: var(--color-ink);
+    }
+  }
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: progress;
   }
 
   &:disabled {

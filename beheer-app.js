@@ -1,7 +1,7 @@
 // De beheerpagina zelf: agenda, facturen, klanten en vaste kosten.
 // Alle gegevens komen uit de Worker (worker/src/beheer.js); deze module tekent ze alleen.
 
-const TABS = ["agenda", "facturen", "klanten", "kosten"];
+const TABS = ["agenda", "facturen", "klanten", "kosten", "btw"];
 const MAANDEN = Array.from({ length: 12 }, (_, i) =>
 	new Intl.DateTimeFormat("nl-NL", { month: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2026, i, 15))),
 );
@@ -24,6 +24,13 @@ const weekdag = (iso) => new Intl.DateTimeFormat("nl-NL", { weekday: "long", tim
 const bedragTekst = (getal) => getal.toFixed(2).replace(".", ",");
 // prullenbak (lucide trash-2), kleurt mee met de tekst
 const PRULLENBAK = `<svg class="icoon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>`;
+
+// lucide download en mail
+const DOWNLOAD = `<svg class="icoon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></svg>`;
+const MAIL = `<svg class="icoon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7"/><rect x="2" y="4" width="20" height="16" rx="2"/></svg>`;
+
+// rubrieken van de btw-aangifte per tarief
+const RUBRIEK = { 21: "1a, hoog tarief", 9: "1b, laag tarief", 0: "1e, 0% of verlegd" };
 
 const SOORT = { factuur: "Gaat automatisch de deur uit", klant: "Klant betaalt", belasting: "Belastingdienst", kosten: "Afschrijving" };
 
@@ -71,6 +78,7 @@ export async function start(pagina, api) {
 		tekenFacturen();
 		tekenKlanten();
 		tekenKosten();
+		tekenBtw();
 	}
 
 	function perMaandTekst() {
@@ -136,7 +144,11 @@ export async function start(pagina, api) {
 						<td>${datumMetJaar(f.vervaldatum)}${teLaat ? ' <span class="label-fout">te laat</span>' : ""}</td>
 						<td><label class="vink"><input type="checkbox" aria-label="Factuur ${ontsnap(f.nummer)} betaald" data-betaald="${ontsnap(f.nummer)}"${f.betaald_op ? " checked" : ""} />
 							${f.betaald_op ? `<span>${datumMetJaar(f.betaald_op)}${f.betaald_via === "mollie" ? ' <span class="label-stil">via Mollie</span>' : ""}</span>` : ""}</label></td>
-						<td class="actie"><button type="button" class="knop-icoon" title="Factuur verwijderen" data-verwijder-factuur="${ontsnap(f.nummer)}">${PRULLENBAK}<span class="verborgen">Factuur ${ontsnap(f.nummer)} verwijderen</span></button></td>
+						<td class="actie"><span class="acties">${
+							f.heeft_pdf
+								? `<button type="button" class="knop-icoon" title="PDF downloaden" data-pdf="${ontsnap(f.nummer)}">${DOWNLOAD}<span class="verborgen">PDF van factuur ${ontsnap(f.nummer)} downloaden</span></button><button type="button" class="knop-icoon" title="Opnieuw mailen naar de klant" data-opnieuw="${ontsnap(f.nummer)}">${MAIL}<span class="verborgen">Factuur ${ontsnap(f.nummer)} opnieuw mailen</span></button>`
+								: ""
+						}<button type="button" class="knop-icoon" title="Factuur verwijderen" data-verwijder-factuur="${ontsnap(f.nummer)}">${PRULLENBAK}<span class="verborgen">Factuur ${ontsnap(f.nummer)} verwijderen</span></button></span></td>
 					</tr>`;
 				})
 				.join("")}</tbody></table></div>`;
@@ -179,7 +191,7 @@ export async function start(pagina, api) {
 					return `<tr${k.actief ? "" : " data-uit"}>
 						<td>${ontsnap(k.naam)}${k.actief ? "" : ' <span class="label-stil">gestopt</span>'}</td>
 						<td class="getal">${geld(k.bedrag, k.valuta)}</td>
-						<td>${k.periode === "jaar" ? `Elk jaar op ${k.dag} ${MAANDEN[k.maand - 1]}` : `Elke maand op de ${k.dag}e`}</td>
+						<td>${k.periode === "jaar" ? `Elk jaar op ${k.dag} ${MAANDEN[k.maand - 1]}` : `Elke maand op de ${k.dag}e`}${k.vanaf > gegevens.vandaag ? `, vanaf ${datumMetJaar(k.vanaf)}` : ""}</td>
 						<td class="getal">${!k.actief ? "" : maand === null ? "Onbekend" : geld(Math.round(maand))}</td>
 						<td class="actie"><button type="button" class="knop-tekst" data-wijzig-kosten="${k.id}">Wijzigen<span class="verborgen"> ${ontsnap(k.naam)}</span></button></td>
 					</tr>`;
@@ -189,6 +201,96 @@ export async function start(pagina, api) {
 			</table></div>
 			${gegevens.kosten.some((k) => k.valuta === "USD") && koers ? `<p class="voetnoot">Dollars omgerekend tegen de ECB-koers van vandaag: 1 dollar is ${new Intl.NumberFormat("nl-NL", { maximumFractionDigits: 4 }).format(koers)} euro.</p>` : ""}`;
 	}
+
+	function tekenBtw() {
+		const doos = $("[data-btw]");
+		if (!gegevens.btw.length) {
+			doos.innerHTML = `<p class="leeg">Nog geen verstuurde facturen.</p>`;
+		} else {
+			doos.innerHTML = `<div class="tabel-schuif"><table class="tabel">
+				<thead><tr><th scope="col">Kwartaal</th><th scope="col">Rubriek</th><th scope="col" class="getal">Omzet excl. btw</th><th scope="col" class="getal">Btw</th><th scope="col">Aangifte vóór</th></tr></thead>
+				${gegevens.btw
+					.map((k) => {
+						const tarieven = Object.entries(k.tarieven).sort((a, b) => b[0] - a[0]);
+						const voorbij = k.deadline < gegevens.vandaag;
+						return `<tbody class="kwartaal">${tarieven
+							.map(
+								([tarief, t], i) => `<tr>
+									${i === 0 ? `<th scope="rowgroup" rowspan="${tarieven.length + (tarieven.length > 1 ? 1 : 0)}">Q${k.kwartaal} ${k.jaar}<span class="tabel-sub">${k.aantal} ${k.aantal === 1 ? "factuur" : "facturen"}</span></th>` : ""}
+									<td>${RUBRIEK[tarief] ?? `${tarief}%`}</td>
+									<td class="getal">${geld(t.omzet)}</td>
+									<td class="getal">${geld(t.btw)}</td>
+									${i === 0 ? `<td rowspan="${tarieven.length + (tarieven.length > 1 ? 1 : 0)}">${datumMetJaar(k.deadline)}${voorbij ? ' <span class="label-stil">voorbij</span>' : ""}</td>` : ""}
+								</tr>`,
+							)
+							.join("")}${
+							tarieven.length > 1
+								? `<tr class="tabel-som"><td>Totaal</td><td class="getal">${geld(k.omzet)}</td><td class="getal">${geld(k.btw)}</td></tr>`
+								: ""
+						}</tbody>`;
+					})
+					.join("")}
+				</table></div>`;
+		}
+
+		// jaren met facturen, het nieuwste eerst
+		const keuze = $("[data-export]").jaar;
+		const jaren = [...new Set(gegevens.facturen.map((f) => f.datum.slice(0, 4)))].sort().reverse();
+		const was = keuze.value;
+		keuze.innerHTML = jaren.map((j) => `<option>${j}</option>`).join("");
+		if (jaren.includes(was)) keuze.value = was;
+		$("[data-export] button").disabled = !jaren.length;
+	}
+
+	// ---- PDF downloaden en opnieuw mailen ----
+	$("[data-facturen]").addEventListener("click", async (e) => {
+		const pdf = e.target.closest("[data-pdf]");
+		const opnieuw = e.target.closest("[data-opnieuw]");
+		const knop = pdf ?? opnieuw;
+		if (!knop) return;
+		const f = gegevens.facturen.find((f) => f.nummer === (pdf ? pdf.dataset.pdf : opnieuw.dataset.opnieuw));
+		const klant = gegevens.klanten.find((k) => k.id === f.klant_id);
+		if (opnieuw && !confirm(`Factuur ${f.nummer} (${geld(f.totaal)}) nog een keer mailen naar ${klant?.email ?? f.klant_naam}? Je krijgt zelf een kopie.`)) return;
+		knop.disabled = true;
+		knop.setAttribute("aria-busy", "true");
+		try {
+			if (pdf) {
+				await api.download(`/admin/factuur/pdf?nummer=${encodeURIComponent(f.nummer)}`, `Factuur ${f.nummer}.pdf`);
+			} else {
+				await api("/admin/factuur/opnieuw", { nummer: f.nummer });
+				gelukt.textContent = `Factuur ${f.nummer} is opnieuw gemaild naar ${klant?.email ?? f.klant_naam}.`;
+				gelukt.hidden = false;
+			}
+			fout.hidden = true;
+		} catch (err) {
+			fout.textContent = err.message;
+			fout.hidden = false;
+		} finally {
+			knop.disabled = false;
+			knop.removeAttribute("aria-busy");
+		}
+	});
+
+	// ---- export voor de boekhouder ----
+	$("[data-export]").addEventListener("submit", async (e) => {
+		e.preventDefault();
+		const knop = e.target.querySelector("button");
+		const jaar = e.target.jaar.value;
+		knop.disabled = true;
+		knop.setAttribute("aria-busy", "true");
+		knop.textContent = "Bezig met inpakken";
+		try {
+			await api.download(`/admin/export?jaar=${jaar}`, `Facturen ${jaar}.zip`);
+			fout.hidden = true;
+		} catch (err) {
+			fout.textContent = err.message;
+			fout.hidden = false;
+		} finally {
+			knop.disabled = false;
+			knop.removeAttribute("aria-busy");
+			knop.textContent = "Zip downloaden";
+		}
+	});
 
 	// ---- betaald afvinken ----
 	$("[data-facturen]").addEventListener("change", async (e) => {
@@ -549,6 +651,7 @@ export async function start(pagina, api) {
 		periode: form.periode.value,
 		dag: Number(form.dag.value),
 		maand: Number(form.maand.value),
+		vanaf: form.vanaf.value,
 		actief: form.actief.checked,
 	}));
 
@@ -611,6 +714,7 @@ export async function start(pagina, api) {
 				form.periode.value = k.periode;
 				form.dag.value = k.dag;
 				form.maand.value = k.maand ?? 1;
+				form.vanaf.value = k.vanaf ?? "";
 				form.actief.checked = k.actief;
 				toonJaar();
 			});

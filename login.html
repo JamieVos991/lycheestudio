@@ -43,6 +43,26 @@
             <output id="login-melding" role="alert"></output>
             <button type="submit" class="knop">Inloggen</button>
           </form>
+          <form id="code-form" novalidate hidden>
+            <p class="beheer-tekst" id="code-uitleg">We hebben een code van 6 cijfers naar je mail gestuurd. Hij is 10 minuten geldig.</p>
+            <p>
+              <label for="login-code">Inlogcode</label>
+              <input
+                type="text"
+                id="login-code"
+                name="code"
+                inputmode="numeric"
+                autocomplete="one-time-code"
+                pattern="[0-9]{6}"
+                maxlength="6"
+                aria-describedby="code-uitleg code-melding"
+                required
+              />
+            </p>
+            <output id="code-melding" role="alert"></output>
+            <button type="submit" class="knop">Bevestigen</button>
+            <button type="button" class="knop-tekst" data-opnieuw>Opnieuw inloggen</button>
+          </form>
         </main>
       </div>
     </div>

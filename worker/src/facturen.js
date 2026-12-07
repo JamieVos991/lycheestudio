@@ -87,7 +87,7 @@ export function stelLosOp(klant, nummer, datum, betaaltermijn, invoer) {
 	);
 }
 
-// het volgende nummer van dit jaar, bijv. 2026-0007, in één atomaire stap; loopt de teller
+// het volgende nummer van dit jaar, bijv. 2026-007, in één atomaire stap; loopt de teller
 // achter op de facturen die er al zijn, dan gaat hij verder na de hoogste
 async function volgendNummer(env, jaar) {
 	const hoogste = "(SELECT COALESCE(MAX(CAST(substr(nummer, 6) AS INTEGER)), 0) FROM facturen WHERE nummer LIKE ?1 || '-%')";
@@ -96,16 +96,16 @@ async function volgendNummer(env, jaar) {
 	)
 		.bind(jaar)
 		.first();
-	return `${jaar}-${String(laatste).padStart(4, "0")}`;
+	return `${jaar}-${String(laatste).padStart(3, "0")}`;
 }
 
-function base64(bytes) {
+export function base64(bytes) {
 	let binair = "";
 	for (let i = 0; i < bytes.length; i += 0x8000) binair += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
 	return btoa(binair);
 }
 
-async function stuurMail(env, mail, sleutel) {
+export async function stuurMail(env, mail, sleutel) {
 	const res = await fetch("https://api.resend.com/emails", {
 		method: "POST",
 		headers: {
@@ -156,7 +156,51 @@ async function verstuur(env, klant, factuur, sleutel, { onderwerp, waarvoor }) {
 		},
 		sleutel,
 	);
-	await env.DB.prepare("UPDATE facturen SET verstuurd_op = ?1 WHERE nummer = ?2").bind(new Date().toISOString(), factuur.nummer).run();
+	// de PDF en de bedragen bewaren, voor opnieuw versturen, het btw-overzicht en de export
+	await env.DB.prepare("UPDATE facturen SET verstuurd_op = ?1, pdf = ?2, subtotaal = ?3, btw = ?4, btw_bedrag = ?5 WHERE nummer = ?6")
+		.bind(new Date().toISOString(), pdf, factuur.subtotaal, factuur.btw, factuur.btwBedrag, factuur.nummer)
+		.run();
+}
+
+// een al verstuurde factuur nog een keer mailen, precies dezelfde PDF, bijvoorbeeld als de klant hem kwijt is
+export async function verstuurOpnieuw(env, nummer) {
+	const rij = await env.DB.prepare(
+		"SELECT f.nummer, f.totaal, f.vervaldatum, f.betaallink, f.betaald_op, f.pdf, k.naam, k.contactpersoon, k.email FROM facturen f JOIN klanten k ON k.id = f.klant_id WHERE f.nummer = ?1 AND f.verstuurd_op IS NOT NULL",
+	)
+		.bind(nummer)
+		.first();
+	if (!rij) return "onbekend";
+	if (!rij.pdf) return "geen-pdf";
+	const gegevens = bedrijf(env);
+	await stuurMail(
+		env,
+		{
+			from: `${gegevens.naam} <${env.AFZENDER_FACTUREN}>`,
+			to: [rij.email],
+			bcc: [env.ONTVANGER],
+			reply_to: gegevens.email,
+			subject: `Factuur ${rij.nummer} van ${gegevens.naam} (nogmaals)`,
+			text: [
+				`Beste ${rij.contactpersoon || rij.naam},`,
+				"",
+				`Hierbij nogmaals factuur ${rij.nummer}, totaal ${geld(rij.totaal)}.`,
+				...(rij.betaald_op
+					? ["Deze factuur is al betaald, dank je wel. Je hoeft niets meer te doen."]
+					: [
+							`Graag betalen vóór ${datumLang(rij.vervaldatum)} op ${gegevens.iban} t.n.v. ${gegevens.tnv}, onder vermelding van het factuurnummer.`,
+							...(rij.betaallink ? ["", `Liever direct online betalen? Dat kan hier: ${rij.betaallink}`] : []),
+						]),
+				"",
+				"Vragen? Beantwoord deze mail.",
+				"",
+				"Groet,",
+				gegevens.naam,
+			].join("\n"),
+			attachments: [{ filename: `Factuur ${rij.nummer}.pdf`, content: base64(new Uint8Array(rij.pdf)) }],
+		},
+		`opnieuw-${rij.nummer}-${crypto.randomUUID()}`,
+	);
+	return "verstuurd";
 }
 
 // een eigen sleutel per factuur, zodat een nummer dat na verwijderen terugkomt toch verstuurd wordt
